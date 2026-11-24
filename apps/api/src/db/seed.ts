@@ -1,3 +1,4 @@
+import { seedShowcase } from './seed-showcase.js'
 import { generateSampleWorkItems, SAMPLE_USERS } from '@wm/shared'
 import { seedFlowHistory } from './seed-flow.js'
 import type { Db, Queryable } from './db.js'
@@ -232,6 +233,7 @@ export async function seedDevData(db: Db, itemCount = 2000, pipelineCount = 300)
     WHERE team_id = 'DATA' AND key IN ('validation', 'client_review')`)
   await seedFlowHistory(db)
   await seedCoreSample(db)
+  await seedShowcase(db)
   // An item was created when it first entered a stage, so "Created" matches its history.
   await db.exec(`UPDATE work_items w SET created_at = h.first_entered
     FROM (SELECT item_id, min(entered_at) AS first_entered FROM stage_history GROUP BY item_id) h

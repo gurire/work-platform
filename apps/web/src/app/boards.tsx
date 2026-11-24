@@ -506,7 +506,12 @@ function HomeInbox({ onOpen }: { onOpen: (id: string) => void }) {
         <h2 className="mx-list-head">Waiting on my review</h2>
         {reviews.length === 0 ? <p className="mx-pad md-meta">No reviews waiting on you.</p> : null}
         {reviews.map((e) => (
-          <button key={e.id} type="button" className="mx-list-row" onClick={() => onOpen(e.itemId)}>
+          <button
+            key={e.id}
+            type="button"
+            className="mx-list-row"
+            onClick={() => e.itemId && onOpen(e.itemId)}
+          >
             <span className="mx-grow">
               <span className="mx-block">{e.itemTitle}</span>
               <span className="md-meta">
@@ -520,7 +525,12 @@ function HomeInbox({ onOpen }: { onOpen: (id: string) => void }) {
         <h2 className="mx-list-head">Mentions</h2>
         {mentions.length === 0 ? <p className="mx-pad md-meta">No new mentions.</p> : null}
         {mentions.map((e) => (
-          <button key={e.id} type="button" className="mx-list-row" onClick={() => onOpen(e.itemId)}>
+          <button
+            key={e.id}
+            type="button"
+            className="mx-list-row"
+            onClick={() => e.itemId && onOpen(e.itemId)}
+          >
             <span className="mx-grow">
               <span className="mx-block">
                 {nameOf(people, e.actorId)} on {e.itemTitle}

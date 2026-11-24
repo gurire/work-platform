@@ -284,7 +284,7 @@ function Shell() {
           <Toast
             key={p.id}
             kind="info"
-            title={`${p.itemKey} ${p.itemTitle}`}
+            title={p.itemId ? `${p.itemKey} ${p.itemTitle}` : p.itemTitle}
             text={inboxWhat(p.kind)}
             onClose={() => dismissPopup(p.id)}
           />

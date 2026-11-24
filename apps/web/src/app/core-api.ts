@@ -313,7 +313,9 @@ export interface Attachment {
 export interface InboxEntry {
   id: string
   kind: string
-  itemId: string
+  /** Null for request notices, which point at a request rather than an item. */
+  itemId: string | null
+  requestId?: string | null
   itemKey: string
   itemTitle: string
   actorId: string | null

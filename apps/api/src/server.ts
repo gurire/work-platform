@@ -6,6 +6,7 @@ import { diskFileStore, s3FileStore } from './files.js'
 import { runDueSchedules } from './runs.js'
 import { migrate } from './db/migrations.js'
 import { seedDevData } from './db/seed.js'
+import { writeSampleFiles } from './db/seed-showcase.js'
 import { cognitoVerifier } from './cognito.js'
 
 const port = Number(process.env['PORT'] ?? 3000)
@@ -56,14 +57,16 @@ async function main(): Promise<void> {
   const codeWebhookSecret = process.env['WM_CODE_WEBHOOK_SECRET'] ?? DEV_CODE_WEBHOOK_SECRET
   // Development sign-in only when there is no Cognito (section 4).
   const devAuth = !verifyIdToken
+  const files = process.env['WM_FILES_BUCKET']
+    ? await s3FileStore(process.env['WM_FILES_BUCKET'])
+    : diskFileStore(process.env['WM_FILES_DIR'] ?? '.data/files')
+  if (!isProduction) await writeSampleFiles(db, files)
   const app = buildApp({
     db,
     devAuth,
     codeWebhookSecret,
     ...(verifyIdToken ? { verifyIdToken } : {}),
-    files: process.env['WM_FILES_BUCKET']
-      ? await s3FileStore(process.env['WM_FILES_BUCKET'])
-      : diskFileStore(process.env['WM_FILES_DIR'] ?? '.data/files'),
+    files,
   })
   // Recurring runs: check for due schedules every minute.
   const tick = () =>
