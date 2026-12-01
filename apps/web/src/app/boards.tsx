@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { STAGE_TYPES, type StageType } from '@wm/shared'
+import { ageLabel, STAGE_TYPES, type StageType } from '@wm/shared'
 import {
   Avatar,
   Button,
@@ -11,7 +11,8 @@ import {
   StatusTag,
   Tabs,
 } from '../design/components'
-import { coreApi, workApi, type CoreItem, type CoreTeam } from './core-api'
+import { FreshMark, ProjectDecisions } from './commit'
+import { commitApi, coreApi, workApi, type CoreItem, type CoreTeam } from './core-api'
 import { nameOf, plainText, useAppData, useLoad } from './data'
 import { isOverdue, ItemCard, ItemDetail, QuickAdd, shortDate } from './work'
 
@@ -142,7 +143,7 @@ export function TeamBoardPage({ teamId }: { teamId: string }) {
 
 /* ---------- Project page: shared columns across teams ---------- */
 
-type View = 'board' | 'list' | 'table'
+type View = 'board' | 'list' | 'table' | 'decisions'
 type SortKey = 'key' | 'title' | 'team' | 'stage' | 'owner' | 'priority' | 'due' | 'estimate'
 
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -261,6 +262,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             { id: 'board', label: 'Board' },
             { id: 'list', label: 'List' },
             { id: 'table', label: 'Table' },
+            { id: 'decisions', label: 'Decisions' },
           ]}
         />
         {creatable.length > 0 ? (
@@ -411,6 +413,8 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         </div>
       ) : null}
 
+      {view === 'decisions' ? <ProjectDecisions projectId={projectId} /> : null}
+
       <SidePanel
         itemId={selected}
         onClose={() => setSelected(null)}
@@ -428,9 +432,14 @@ export function ProjectPage({ projectId }: { projectId: string }) {
 export function HomePage() {
   const { me, teams, people } = useAppData()
   const mine = useLoad(() => coreApi.myItems(), me?.id ?? '')
+  const waiting = useLoad(() => commitApi.waitingOnMe(), `waiting:${me?.id ?? ''}`)
   const [selected, setSelected] = useState<string | null>(null)
   const items = mine.data ?? []
+  const onMe = waiting.data ?? []
+  const onOthers = items.filter((i) => i.waitingOn !== null)
   const overdue = items.filter(isOverdue).length
+  const first = (id: string | null) => nameOf(people, id)?.split(' ')[0]
+  const since = (at: string | null) => (at ? ` for ${ageLabel(at)}` : '')
   return (
     <div className="mx-page">
       <header className="mx-page-head">
@@ -443,11 +452,12 @@ export function HomePage() {
         </p>
         <h1 className="md-h1">Hello{me ? `, ${me.name.split(' ')[0]}` : ''}</h1>
         <p className="mx-intro">
-          {items.length} open items with you{overdue ? `, ${overdue} overdue` : ''}.
+          {items.length} open items with you{overdue ? `, ${overdue} overdue` : ''}
+          {onMe.length ? `, ${onMe.length} waiting on you` : ''}.
         </p>
       </header>
       <Card className="mx-list-group">
-        <h2 className="mx-list-head">Assigned to me</h2>
+        <h2 className="mx-list-head">My commitments</h2>
         {mine.error ? <p className="md-field-error">{mine.error}</p> : null}
         {mine.data && items.length === 0 ? (
           <EmptyState title="Nothing assigned to you" text="Items you own show up here." />
@@ -467,20 +477,79 @@ export function HomePage() {
               />
               <span className="mx-grow">
                 <span className="mx-block">{item.title}</span>
-                <span className="md-meta">
-                  {item.key} · {team?.name}
+                <span className="mx-block md-meta">
+                  {item.nextStep ? `Next: ${item.nextStep}` : 'No next step yet'}
                 </span>
               </span>
+              <span className="md-meta">
+                {item.key} · {team?.name}
+              </span>
+              <FreshMark item={item} staleOnly />
               <span className={isOverdue(item) ? 'md-field-error' : 'md-meta'}>
                 {shortDate(item.dueOn)}
               </span>
-              <Avatar name={nameOf(people, item.assigneeId)} size={24} />
             </button>
           )
         })}
       </Card>
+      <div className="mx-settings-grid">
+        <Card className="mx-list-group">
+          <h2 className="mx-list-head">Waiting on me</h2>
+          {waiting.error ? <p className="md-field-error">{waiting.error}</p> : null}
+          {waiting.data && onMe.length === 0 ? (
+            <p className="mx-pad md-meta">Nobody is waiting on you.</p>
+          ) : null}
+          {onMe.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="mx-list-row"
+              onClick={() => setSelected(item.id)}
+            >
+              <Avatar name={nameOf(people, item.assigneeId)} size={24} />
+              <span className="mx-grow">
+                <span className="mx-block">{item.nextStep ?? item.title}</span>
+                <span className="mx-block md-meta">
+                  {first(item.assigneeId) ?? 'The team'} has waited{since(item.waitingSince)} ·{' '}
+                  {item.key} {item.nextStep ? item.title : ''}
+                </span>
+              </span>
+            </button>
+          ))}
+        </Card>
+        <Card className="mx-list-group">
+          <h2 className="mx-list-head">I am waiting on</h2>
+          {mine.data && onOthers.length === 0 ? (
+            <p className="mx-pad md-meta">You are not waiting on anyone.</p>
+          ) : null}
+          {onOthers.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="mx-list-row"
+              onClick={() => setSelected(item.id)}
+            >
+              <Avatar name={nameOf(people, item.waitingOn)} size={24} />
+              <span className="mx-grow">
+                <span className="mx-block">{item.title}</span>
+                <span className="mx-block md-meta">
+                  Waiting on {first(item.waitingOn) ?? 'someone'}
+                  {since(item.waitingSince)} · {item.key}
+                </span>
+              </span>
+            </button>
+          ))}
+        </Card>
+      </div>
       <HomeInbox onOpen={setSelected} />
-      <SidePanel itemId={selected} onClose={() => setSelected(null)} onChanged={mine.reload} />
+      <SidePanel
+        itemId={selected}
+        onClose={() => setSelected(null)}
+        onChanged={() => {
+          mine.reload()
+          waiting.reload()
+        }}
+      />
     </div>
   )
 }

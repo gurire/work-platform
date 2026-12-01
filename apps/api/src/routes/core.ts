@@ -34,7 +34,7 @@ interface TeamRow {
   weekly_capacity: number
 }
 
-interface CoreItemRow {
+export interface CoreItemRow {
   id: string
   key: string
   title: string
@@ -51,14 +51,20 @@ interface CoreItemRow {
   milestone_id: string | null
   parent_id: string | null
   updated_at: string | Date
+  next_step: string | null
+  waiting_on: string | null
+  waiting_since: string | Date | null
+  confirmed_at: string | Date | null
   sub_total: number
   sub_done: number
 }
 
-const ITEM_SELECT = `
+export const ITEM_SELECT = `
   SELECT w.id, w.key, w.title, w.team_id, w.status_id, s.stage_type, s.done_outcome, w.assignee_id,
          w.fields, w.due_on, w.estimate, w.labels, w.project_id, w.milestone_id, w.parent_id,
-         w.updated_at,
+         w.updated_at, w.next_step, w.waiting_on, w.waiting_since,
+         GREATEST(w.confirmed_at, (SELECT max(h.entered_at) FROM stage_history h
+           WHERE h.item_id = w.id AND h.left_at IS NULL)) AS confirmed_at,
          (SELECT count(*)::int FROM work_items c WHERE c.parent_id = w.id AND c.deleted_at IS NULL) AS sub_total,
          (SELECT count(*)::int FROM work_items c JOIN stages cs ON cs.team_id = c.team_id AND cs.key = c.status_id
            WHERE c.parent_id = w.id AND c.deleted_at IS NULL AND cs.stage_type = 'done') AS sub_done
@@ -71,7 +77,7 @@ const day = (value: string | Date | null): string | null =>
       ? value.slice(0, 10)
       : value.toISOString().slice(0, 10)
 
-function toCoreItem(row: CoreItemRow) {
+export function toCoreItem(row: CoreItemRow) {
   return {
     id: row.id,
     key: row.key,
@@ -91,6 +97,11 @@ function toCoreItem(row: CoreItemRow) {
     subItems: { total: row.sub_total, done: row.sub_done },
     fields: row.fields,
     updatedAt: iso(row.updated_at),
+    nextStep: row.next_step,
+    waitingOn: row.waiting_on,
+    waitingSince: row.waiting_since === null ? null : iso(row.waiting_since),
+    // When the status was last confirmed: a stage move, a next step, or "Still accurate".
+    confirmedAt: row.confirmed_at === null ? null : iso(row.confirmed_at),
   }
 }
 

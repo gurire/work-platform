@@ -13,6 +13,7 @@ import {
   Tabs,
 } from '../design/components'
 import { CommentsPanel, Description, FilesPanel, ReviewPanel, RunsPanel } from './collab'
+import { DecisionsPanel, FreshMark, NextStep } from './commit'
 import { coreApi, type CoreItem, type CoreTeam, type Workflow } from './core-api'
 import { nameOf, useAppData, useLoad } from './data'
 import { hrefFor } from './routes'
@@ -56,6 +57,7 @@ export function ItemCard({
         {showTeam ? ` · ${team?.name ?? item.teamId} · ${stage?.name ?? item.stageKey}` : ''}
       </span>
       <span className="mx-card-title">{item.title}</span>
+      {item.nextStep ? <span className="mx-card-next">Next: {item.nextStep}</span> : null}
       <span className="mx-card-meta">
         <Avatar name={nameOf(people, item.assigneeId)} size={24} />
         {isOverdue(item) ? (
@@ -71,6 +73,10 @@ export function ItemCard({
             {item.subItems.done}/{item.subItems.total} sub-items
           </span>
         ) : null}
+        {item.waitingOn ? (
+          <Label>Waiting on {nameOf(people, item.waitingOn)?.split(' ')[0] ?? 'someone'}</Label>
+        ) : null}
+        <FreshMark item={item} staleOnly />
       </span>
     </button>
   )
@@ -128,7 +134,7 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
   const { people, teams, projects } = useAppData()
   const [version, setVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'comments' | 'review' | 'runs' | 'files'>('comments')
+  const [tab, setTab] = useState<'comments' | 'review' | 'runs' | 'files' | 'decisions'>('comments')
   const loaded = useLoad(async () => {
     const { item: found, subItems } = await coreApi.item(itemId)
     const [workflow, project] = await Promise.all([
@@ -209,6 +215,8 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
           {error}
         </p>
       ) : null}
+
+      <NextStep item={item} canEdit={team?.canCreate ?? false} run={run} />
 
       <dl className="mx-props">
         <dt>Owner</dt>
@@ -383,6 +391,7 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
           { id: 'review', label: 'Review' },
           { id: 'runs', label: 'Runs' },
           { id: 'files', label: 'Files' },
+          { id: 'decisions', label: 'Decisions' },
         ]}
       />
       {tab === 'comments' ? <CommentsPanel itemId={item.id} /> : null}
@@ -408,6 +417,7 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
         />
       ) : null}
       {tab === 'files' ? <FilesPanel itemId={item.id} /> : null}
+      {tab === 'decisions' ? <DecisionsPanel itemId={item.id} /> : null}
     </div>
   )
 }

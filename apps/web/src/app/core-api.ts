@@ -48,6 +48,13 @@ export interface CoreItem {
   subItems: { total: number; done: number }
   fields: Record<string, unknown>
   updatedAt: string
+  /** What happens next, in the owner's words. */
+  nextStep: string | null
+  /** The person this item is blocked on, and since when. */
+  waitingOn: string | null
+  waitingSince: string | null
+  /** When the status was last moved or confirmed. */
+  confirmedAt: string | null
 }
 
 export interface Progress {
@@ -116,6 +123,7 @@ const MESSAGES: Record<string, string> = {
   parent_is_sub_item: 'a sub-item cannot have sub-items of its own',
   parent_other_team: 'a sub-item must be in the same team as its parent',
   parent_other_project: 'a sub-item must be in the same project as its parent',
+  waiting_on_owner: 'an item cannot wait on its own owner',
   milestone_not_in_project: 'pick a milestone from this item’s project',
   sub_item_follows_parent: 'a sub-item always stays in its parent’s project',
   too_many_fields: 'a team can have at most 25 fields of its own',
@@ -544,4 +552,35 @@ export async function liveUrl(): Promise<string> {
   const base = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`
   if (auth) return `${base}?token=${enc((await idToken(auth)) ?? '')}`
   return `${base}?user=${enc(devUser())}`
+}
+
+/* ---------- Commitments: next step, waiting-on, freshness, decisions ---------- */
+
+export interface Decision {
+  id: string
+  itemId: string
+  itemKey: string
+  itemTitle: string
+  title: string
+  reason: string | null
+  decidedBy: string
+  decidedOn: string
+}
+
+export const commitApi = {
+  commitment: (itemId: string, body: { nextStep?: string | null; waitingOn?: string | null }) =>
+    request<{ item: CoreItem }>(`/core/items/${enc(itemId)}/commitment`, json('PATCH', body)),
+  confirm: (itemId: string) =>
+    request<{ item: CoreItem }>(`/core/items/${enc(itemId)}/confirm`, { method: 'POST' }),
+  waitingOnMe: () => request<{ items: CoreItem[] }>('/core/me/waiting').then((b) => b.items),
+  decisions: (itemId: string) =>
+    request<{ decisions: Decision[]; canAdd: boolean }>(`/core/items/${enc(itemId)}/decisions`),
+  addDecision: (itemId: string, body: { title: string; reason?: string; decidedBy?: string }) =>
+    request<{ decision: Decision }>(`/core/items/${enc(itemId)}/decisions`, json('POST', body)),
+  removeDecision: (id: string) =>
+    request<{ ok: boolean }>(`/core/decisions/${enc(id)}`, { method: 'DELETE' }),
+  projectDecisions: (projectId: string) =>
+    request<{ decisions: Decision[] }>(`/core/projects/${enc(projectId)}/decisions`).then(
+      (b) => b.decisions,
+    ),
 }

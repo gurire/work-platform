@@ -24,6 +24,7 @@ export const WHAT: Record<InboxKind, string> = {
   run_blocked: 'could not start the next run of',
   request_new: 'sent a new request:',
   request_update: 'updated the request',
+  waiting_on: 'is waiting on you for',
 }
 
 const ICON: Record<InboxKind, typeof AtSign> = {
@@ -37,6 +38,7 @@ const ICON: Record<InboxKind, typeof AtSign> = {
   run_blocked: Undo2,
   request_new: MessageSquare,
   request_update: MessageSquare,
+  waiting_on: UserCheck,
 }
 
 type Filter = 'all' | 'unread' | 'mentions' | 'reviews' | 'assigned'
