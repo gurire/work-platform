@@ -1,6 +1,6 @@
 # Commitments: next step, waiting-on, freshness and decisions
 
-**Status: DRAFT, written by Claude on 1 December 2026. Not approved. The owner approves or changes it.**
+**Status: APPROVED by the owner on 1 December 2026.** Drafted by Claude the same day.
 
 Reference: SPEC-COMMIT-001. Builds on `specs/data-model.md` (SPEC-MODEL-001).
 
@@ -46,8 +46,11 @@ additions make that visible without adding required fields.
 13. A project's Decisions view lists the decisions on its items, newest first, from teams the
     reader can see.
 
-## 3. Open questions
+## 3. Left for later
 
-- Should the 7-day window be a team setting?
-- Should a waiting person get a reminder after some days?
-- Should decisions be editable after they are recorded, or only removed and re-recorded (today)?
+Not decided; until they are, the rules above stand as written.
+
+- Whether the 7-day window should be a team setting.
+- Whether a person being waited on should get a reminder after some days.
+- Whether a decision can be edited after it is recorded. Today it can only be removed and
+  recorded again.
