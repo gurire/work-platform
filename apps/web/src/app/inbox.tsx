@@ -35,7 +35,9 @@ export function InboxPage() {
   )
   const open = async (e: InboxEntry) => {
     if (!e.read) await workApi.markRead([e.id]).catch(() => undefined)
-    window.location.hash = hrefFor({ page: 'item', key: e.itemKey })
+    window.location.hash = e.itemId
+      ? hrefFor({ page: 'item', key: e.itemKey })
+      : hrefFor({ page: 'requests' })
   }
   return (
     <div className="mx-page">
@@ -80,7 +82,8 @@ export function InboxPage() {
             <span className="mx-grow">
               <span className="mx-block">
                 <b>{e.actorId ? nameOf(people, e.actorId) : 'Work Platform'}</b>{' '}
-                {INBOX_WHAT[e.kind] ?? e.kind} {e.itemKey} {e.itemTitle}
+                {INBOX_WHAT[e.kind] ?? e.kind} {e.itemId ? `${e.itemKey} ` : ''}
+                {e.itemTitle}
               </span>
               {e.excerpt ? <span className="md-meta">“{plainText(e.excerpt)}”</span> : null}
             </span>

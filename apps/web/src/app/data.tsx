@@ -110,7 +110,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
           document.hidden
         ) {
           for (const e of added.slice(0, 3))
-            new Notification('Work Platform', { body: `${e.itemKey} ${e.itemTitle}`, tag: e.id })
+            new Notification('Work Platform', {
+              body: e.itemId ? `${e.itemKey} ${e.itemTitle}` : e.itemTitle,
+              tag: e.id,
+            })
         }
       },
       () => undefined,

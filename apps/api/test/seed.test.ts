@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createPgliteDb } from '../src/db/db.js'
 import { migrate } from '../src/db/migrations.js'
 import { seedDevData } from '../src/db/seed.js'
+import { SHOWCASE_ITEM_COUNT } from '../src/db/seed-showcase.js'
 
 describe('migrations and dev seed', () => {
   it('migrates once and seeds made-up data idempotently', async () => {
@@ -25,12 +26,12 @@ describe('migrations and dev seed', () => {
     await seedDevData(db, 40, 10)
     await seedDevData(db, 40, 10)
     const items = await db.query<{ count: string }>('SELECT count(*) AS count FROM work_items')
-    expect(Number(items[0]?.count)).toBe(51)
+    expect(Number(items[0]?.count)).toBe(51 + SHOWCASE_ITEM_COUNT)
     // Every item has a full sample history and exactly one current stage entry.
     const history = await db.query<{ count: string }>(
       'SELECT count(*) AS count FROM stage_history WHERE left_at IS NULL',
     )
-    expect(Number(history[0]?.count)).toBe(51)
+    expect(Number(history[0]?.count)).toBe(51 + SHOWCASE_ITEM_COUNT)
     const earlier = await db.query<{ count: string }>(
       'SELECT count(*) AS count FROM stage_history WHERE left_at IS NOT NULL AND left_at < entered_at',
     )
