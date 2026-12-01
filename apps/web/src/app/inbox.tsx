@@ -16,6 +16,7 @@ export const INBOX_WHAT: Record<string, string> = {
   run_blocked: 'could not start the next run of',
   request_new: 'sent a new request:',
   request_update: 'updated the request',
+  waiting_on: 'is waiting on you for',
 }
 
 type Filter = 'all' | 'unread' | 'mentions' | 'reviews'

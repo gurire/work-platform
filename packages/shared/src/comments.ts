@@ -52,5 +52,6 @@ export const INBOX_KINDS = [
   'run_blocked',
   'request_new',
   'request_update',
+  'waiting_on',
 ] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]

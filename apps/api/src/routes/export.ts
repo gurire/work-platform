@@ -29,6 +29,7 @@ const TABLES = [
   'team_field_settings',
   'intake_forms',
   'requests',
+  'decisions',
 ] as const
 
 function csvCell(value: unknown): string {

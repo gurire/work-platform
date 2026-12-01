@@ -588,6 +588,56 @@ const MIGRATIONS: readonly { id: string; sql: string }[] = [
       ALTER TABLE inbox ADD COLUMN request_id text REFERENCES requests (id);
     `,
   },
+  {
+    // Commitments (specs/commitments.md): next step, waiting-on, confirmed status, decisions.
+    // Expand only.
+    id: '0014_commitments',
+    sql: `
+      ALTER TABLE work_items ADD COLUMN next_step text CHECK (length(next_step) <= 200);
+      ALTER TABLE work_items ADD COLUMN waiting_on text REFERENCES users (id);
+      ALTER TABLE work_items ADD COLUMN waiting_since timestamptz;
+      ALTER TABLE work_items ADD COLUMN confirmed_at timestamptz;
+      CREATE INDEX work_items_waiting_on ON work_items (waiting_on) WHERE waiting_on IS NOT NULL;
+
+      CREATE TABLE decisions (
+        id          text PRIMARY KEY,
+        item_id     text NOT NULL REFERENCES work_items (id),
+        team_id     text NOT NULL REFERENCES teams (id),
+        project_id  text REFERENCES projects (id),
+        title       text NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+        reason      text CHECK (length(reason) <= 2000),
+        decided_by  text NOT NULL REFERENCES users (id),
+        decided_on  date NOT NULL DEFAULT current_date,
+        created_by  text NOT NULL REFERENCES users (id),
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        deleted_at  timestamptz
+      );
+      CREATE INDEX decisions_item ON decisions (item_id);
+
+      -- Finished work has no next step and waits on nobody.
+      CREATE FUNCTION settle_commitment_on_done() RETURNS trigger AS $fn$
+      DECLARE
+        stype text;
+      BEGIN
+        SELECT s.stage_type INTO stype
+          FROM work_items w JOIN stages s ON s.team_id = w.team_id AND s.key = NEW.stage_key
+          WHERE w.id = NEW.item_id;
+        IF stype = 'done' THEN
+          UPDATE work_items SET next_step = NULL, waiting_on = NULL, waiting_since = NULL
+            WHERE id = NEW.item_id AND (next_step IS NOT NULL OR waiting_on IS NOT NULL);
+        END IF;
+        RETURN NEW;
+      END;
+      $fn$ LANGUAGE plpgsql;
+      CREATE TRIGGER stage_history_settle_commitment AFTER INSERT ON stage_history
+        FOR EACH ROW EXECUTE FUNCTION settle_commitment_on_done();
+
+      ALTER TABLE inbox DROP CONSTRAINT inbox_kind_check;
+      ALTER TABLE inbox ADD CONSTRAINT inbox_kind_check CHECK (kind IN ('mentioned', 'assigned',
+        'review_requested', 'review_approved', 'review_changes_requested', 'commented',
+        'run_started', 'run_blocked', 'request_new', 'request_update', 'waiting_on'));
+    `,
+  },
 ]
 
 export async function migrate(db: Db): Promise<string[]> {

@@ -483,6 +483,7 @@ export async function seedShowcase(db: Queryable, now = Date.now()): Promise<voi
   await seedRequests(db, ids, now)
   await seedFiles(db, ids, now)
   await seedFields(db)
+  await seedCommitments(db, ids, now)
   await seedInbox(db, ids, now)
 }
 
@@ -1030,6 +1031,7 @@ async function seedInbox(db: Queryable, ids: Map<string, string>, now: number): 
     ['review_changes_requested', 'a11y', null, 'user-10', 30, true],
     ['commented', 'venue', null, 'user-8', 26, true],
     ['request_new', null, 'req-6', 'user-6', 3, false],
+    ['waiting_on', 'login', null, 'user-9', 22, false],
     ['request_update', null, 'req-3', 'user-7', 46, false],
     ['request_update', null, 'req-4', 'user-4', 76, true],
   ]
@@ -1115,4 +1117,112 @@ function crc32(bytes: Buffer): number {
     for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
   }
   return (crc ^ 0xffffffff) >>> 0
+}
+
+/** Next steps, who is waiting on whom, a few stale statuses and recorded decisions. */
+async function seedCommitments(
+  db: Queryable,
+  ids: Map<string, string>,
+  now: number,
+): Promise<void> {
+  // [item, next step, waiting on, days waiting, hours since the status was confirmed]
+  type Step = readonly [string, string, string | null, number, number]
+  const steps: readonly Step[] = [
+    ['rain', 'Check the two renamed districts with Chen', null, 0, 20],
+    ['rain-2', 'Map the old district codes to the new ones', null, 0, 26],
+    ['deck', 'Collect this week\u2019s numbers from the team leads', 'user-8', 2, 48],
+    ['home', 'Fix the wrap at 1280px, then ask for approval', null, 0, 5],
+    ['rate', 'Agree the limit for anonymous calls', 'user-11', 3, 70],
+    ['zeros', 'Export district codes as text', null, 0, 10],
+    ['venue', 'Choose between Hall B and Hall C', 'user-8', 1, 22],
+    ['venue-2', 'Chase the second caterer for a quote', null, 0, 30],
+    ['village', 'Wait for the client\u2019s sign-off', null, 0, 40],
+    // Two that other people own and that wait on Asha.
+    ['login', 'Review the new error wording', ASHA, 1, 22],
+    ['portal-3', 'Decide the default sort order', ASHA, 4, 96],
+  ]
+  for (const [ref, nextStep, waitingOn, days, hours] of steps) {
+    const id = ids.get(ref)
+    if (!id) continue
+    await db.query(
+      `UPDATE work_items SET next_step = $2, waiting_on = $3, waiting_since = $4, confirmed_at = $5
+       WHERE id = $1`,
+      [
+        id,
+        nextStep,
+        waitingOn,
+        waitingOn ? new Date(now - days * DAY) : null,
+        new Date(now - hours * HOUR),
+      ],
+    )
+  }
+  // Two items in progress that nobody has moved or confirmed for a while, so the stale mark shows.
+  for (const [ref, days] of [
+    ['village', 9],
+    ['portal-6', 12],
+  ] as const) {
+    const id = ids.get(ref)
+    if (!id) continue
+    const at = new Date(now - days * DAY)
+    await db.query(
+      'UPDATE stage_history SET entered_at = $2 WHERE item_id = $1 AND left_at IS NULL',
+      [id, at],
+    )
+    await db.query(
+      `UPDATE stage_history SET entered_at = $2::timestamptz - interval '5 days', left_at = $2
+       WHERE item_id = $1 AND left_at IS NOT NULL`,
+      [id, at],
+    )
+    await db.query('UPDATE work_items SET confirmed_at = $2 WHERE id = $1', [id, at])
+  }
+
+  // [item, decision, reason, decided by, days ago]
+  type Choice = readonly [string, string, string, string, number]
+  const choices: readonly Choice[] = [
+    [
+      'rain',
+      'Keep the anomaly column in every monthly refresh',
+      'The client uses it in their own report. Leaving it out broke their dashboard in September.',
+      'user-7',
+      6,
+    ],
+    [
+      'venue',
+      'Go with Hall B if catering comes in under budget',
+      'Best transport links. Hall C is cheaper but 40 minutes from the station.',
+      ASHA,
+      1,
+    ],
+    [
+      'rate',
+      'Limit by API key: 100 requests a minute',
+      'A limit per address would block whole offices that share one connection.',
+      'user-11',
+      4,
+    ],
+    [
+      'home',
+      'Six featured datasets, chosen by the data team',
+      'Personalised suggestions are out of scope for the launch.',
+      ASHA,
+      5,
+    ],
+    [
+      'portal-1',
+      'Downloads as CSV and Excel only at launch',
+      'PDF export had little demand in the pilot and doubles the testing.',
+      'user-6',
+      8,
+    ],
+  ]
+  for (const [index, [ref, title, reason, by, daysAgo]] of choices.entries()) {
+    const id = ids.get(ref)
+    if (!id) continue
+    await db.query(
+      `INSERT INTO decisions (id, item_id, team_id, project_id, title, reason, decided_by, decided_on, created_by, created_at)
+       SELECT $1, w.id, w.team_id, w.project_id, $3, $4, $5, current_date - $6::int, $5, $7
+       FROM work_items w WHERE w.id = $2`,
+      [`show-decision-${index + 1}`, id, title, reason, by, daysAgo, new Date(now - daysAgo * DAY)],
+    )
+  }
 }
