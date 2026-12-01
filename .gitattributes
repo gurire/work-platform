@@ -1,0 +1,13 @@
+# Keep every text file with Unix line endings on every computer, so Windows checkouts do not
+# show files as changed when only the line endings differ.
+* text=auto eol=lf
+
+# Never touch the bytes of these.
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
