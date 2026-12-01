@@ -584,3 +584,59 @@ export const commitApi = {
       (b) => b.decisions,
     ),
 }
+
+/* ---------- Weekly briefing and capacity ---------- */
+
+export interface Briefing {
+  scope: { kind: 'project' | 'team'; id: string; name: string }
+  from: string
+  to: string
+  status: 'on_track' | 'needs_attention' | 'at_risk'
+  counts: {
+    open: number
+    finished: number
+    cancelled: number
+    moved: number
+    added: number
+    overdue: number
+    dueSoon: number
+    stale: number
+    waiting: number
+  }
+  progress: Progress
+  finished: CoreItem[]
+  moved: CoreItem[]
+  overdue: CoreItem[]
+  dueSoon: CoreItem[]
+  stale: CoreItem[]
+  waiting: CoreItem[]
+  decisions: {
+    id: string
+    itemKey: string
+    title: string
+    reason: string | null
+    decidedBy: string
+    decidedOn: string
+  }[]
+}
+
+export interface Capacity {
+  ownerId: string
+  weekStart: string
+  load: number
+  capacity: number
+  unit: 'hours' | 'points'
+  over: number
+  items: number
+}
+
+export const briefApi = {
+  briefing: (scope: { kind: 'project' | 'team'; id: string }) =>
+    request<Briefing>(
+      `/core/briefing?${scope.kind === 'project' ? 'projectId' : 'teamId'}=${enc(scope.id)}`,
+    ),
+  capacity: (itemId: string) =>
+    request<{ capacity: Capacity | null }>(`/core/items/${enc(itemId)}/capacity`).then(
+      (b) => b.capacity,
+    ),
+}

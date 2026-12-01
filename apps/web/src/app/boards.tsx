@@ -11,6 +11,7 @@ import {
   StatusTag,
   Tabs,
 } from '../design/components'
+import { BriefingView } from './brief'
 import { FreshMark, ProjectDecisions } from './commit'
 import { commitApi, coreApi, workApi, type CoreItem, type CoreTeam } from './core-api'
 import { nameOf, plainText, useAppData, useLoad } from './data'
@@ -49,6 +50,7 @@ export function TeamBoardPage({ teamId }: { teamId: string }) {
   const items = useLoad(() => coreApi.teamItems(teamId), teamId)
   const [selected, setSelected] = useState<string | null>(null)
   const [mine, setMine] = useState(false)
+  const [teamView, setTeamView] = useState<'board' | 'briefing'>('board')
   const { me } = useAppData()
   if (!team) return <Problem text="This team does not exist or is private." />
   if (items.error) return <Problem text={items.error} />
@@ -86,49 +88,65 @@ export function TeamBoardPage({ teamId }: { teamId: string }) {
           ) : null}
         </div>
       </header>
-      <div className="mx-board-wrap">
-        <div
-          className="mx-board"
-          style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(240px, 1fr))` }}
-        >
-          {stages.map((stage) => {
-            const list = top.filter((i) => i.stageKey === stage.key)
-            const over = stage.itemLimit !== null && list.length > stage.itemLimit
-            return (
-              <section key={stage.key} className="mx-column" aria-label={stage.name}>
-                <div className="mx-column-head">
-                  <span className="md-strong">{stage.name}</span>
-                  <span className={over ? 'md-overdue-tag' : 'md-meta'}>
-                    {list.length}
-                    {stage.itemLimit !== null ? ` / ${stage.itemLimit}` : ''}
-                    {over ? ' over limit' : ''}
-                  </span>
-                </div>
-                <StatusTag type={stage.type} />
-                {items.data === null ? <span className="md-skeleton" /> : null}
-                {list.map((item) => (
-                  <ItemCard
-                    key={item.id}
-                    item={item}
-                    team={team}
-                    selected={selected === item.id}
-                    onOpen={() => setSelected(item.id)}
-                  />
-                ))}
-                {team.canCreate ? (
-                  <QuickAdd
-                    label={`Add an item to ${stage.name}`}
-                    onAdd={async (title) => {
-                      await coreApi.createItem({ teamId: team.id, title, stageKey: stage.key })
-                      items.reload()
-                    }}
-                  />
-                ) : null}
-              </section>
-            )
-          })}
-        </div>
+      <div className="mx-toolbar">
+        <Tabs
+          label="Views"
+          variant="underline"
+          value={teamView}
+          onChange={setTeamView}
+          options={[
+            { id: 'board', label: 'Board' },
+            { id: 'briefing', label: 'Briefing' },
+          ]}
+        />
       </div>
+      {teamView === 'briefing' ? (
+        <BriefingView scope={{ kind: 'team', id: team.id }} />
+      ) : (
+        <div className="mx-board-wrap">
+          <div
+            className="mx-board"
+            style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(240px, 1fr))` }}
+          >
+            {stages.map((stage) => {
+              const list = top.filter((i) => i.stageKey === stage.key)
+              const over = stage.itemLimit !== null && list.length > stage.itemLimit
+              return (
+                <section key={stage.key} className="mx-column" aria-label={stage.name}>
+                  <div className="mx-column-head">
+                    <span className="md-strong">{stage.name}</span>
+                    <span className={over ? 'md-overdue-tag' : 'md-meta'}>
+                      {list.length}
+                      {stage.itemLimit !== null ? ` / ${stage.itemLimit}` : ''}
+                      {over ? ' over limit' : ''}
+                    </span>
+                  </div>
+                  <StatusTag type={stage.type} />
+                  {items.data === null ? <span className="md-skeleton" /> : null}
+                  {list.map((item) => (
+                    <ItemCard
+                      key={item.id}
+                      item={item}
+                      team={team}
+                      selected={selected === item.id}
+                      onOpen={() => setSelected(item.id)}
+                    />
+                  ))}
+                  {team.canCreate ? (
+                    <QuickAdd
+                      label={`Add an item to ${stage.name}`}
+                      onAdd={async (title) => {
+                        await coreApi.createItem({ teamId: team.id, title, stageKey: stage.key })
+                        items.reload()
+                      }}
+                    />
+                  ) : null}
+                </section>
+              )
+            })}
+          </div>
+        </div>
+      )}
       <SidePanel
         itemId={selected}
         onClose={() => setSelected(null)}
@@ -143,7 +161,7 @@ export function TeamBoardPage({ teamId }: { teamId: string }) {
 
 /* ---------- Project page: shared columns across teams ---------- */
 
-type View = 'board' | 'list' | 'table' | 'decisions'
+type View = 'board' | 'list' | 'table' | 'decisions' | 'briefing'
 type SortKey = 'key' | 'title' | 'team' | 'stage' | 'owner' | 'priority' | 'due' | 'estimate'
 
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -263,6 +281,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             { id: 'list', label: 'List' },
             { id: 'table', label: 'Table' },
             { id: 'decisions', label: 'Decisions' },
+            { id: 'briefing', label: 'Briefing' },
           ]}
         />
         {creatable.length > 0 ? (
@@ -414,6 +433,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       ) : null}
 
       {view === 'decisions' ? <ProjectDecisions projectId={projectId} /> : null}
+      {view === 'briefing' ? <BriefingView scope={{ kind: 'project', id: projectId }} /> : null}
 
       <SidePanel
         itemId={selected}
