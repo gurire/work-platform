@@ -7,10 +7,10 @@
   <tr><td valign="middle"><b>Subject</b></td><td valign="middle">Projects, items, sub-items, milestones, stages, stage types, fields, recurring runs, reviews, comments, intake and history</td></tr>
 </table>
 
-**Status: DRAFT.** Written from the concept brief WP-BRIEF-002 and the approved wireframes, as
-decided in `docs/adr/0008-restart.md`. It becomes binding when the owner merges it. Rules about
-moves, reviews and permissions stay in `workflow.md`, `reviews.md` and `permission-matrix.md`;
-this spec only says what exists and how the pieces relate.
+**Status: APPROVED by the owner on 1 December 2026.** Written from the concept brief WP-BRIEF-002
+and the approved wireframes, as decided in `docs/adr/0008-restart.md`. Rules about moves, reviews
+and permissions stay in `workflow.md`, `reviews.md` and `permission-matrix.md`; this spec only
+says what exists and how the pieces relate.
 
 ---
 
@@ -179,10 +179,14 @@ comments and attachments are deleted softly (a deleted time) and can be restored
 7. Each run keeps its own stage passes, comments and ending field values.
 8. Turning a team field off and on again keeps its values.
 
-## 5. Open questions for the owner
+## 5. Decisions by the owner
 
-1. May a sub-item be in a different team from its parent (for example a Software task under a
-   Data item)? This draft says no.
-2. Should cancelled items count towards a project’s progress bar, or be left out entirely? This
-   draft leaves them out.
-3. Are watchers needed in the first version beyond the requester of a request?
+Decided on 25 November 2026; these were the draft's open questions.
+
+1. **Sub-items stay in their parent's team.** Work for another team is a separate item, linked
+   through a shared project.
+2. **Cancelled items are left out of progress.** They count in neither the done nor the total of a
+   project, milestone or sub-item count.
+3. **Watchers: yes.** Anyone who can see an item can watch or stop watching it, and anyone who
+   comments on it becomes a watcher. Watchers get the item's notifications without owning it.
+   Not built yet; it needs its own rules for which notifications watchers receive.
