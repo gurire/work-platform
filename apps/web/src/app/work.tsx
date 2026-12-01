@@ -13,6 +13,7 @@ import {
   Tabs,
 } from '../design/components'
 import { CommentsPanel, Description, FilesPanel, ReviewPanel, RunsPanel } from './collab'
+import { CapacityNote } from './brief'
 import { DecisionsPanel, FreshMark, NextStep } from './commit'
 import { coreApi, type CoreItem, type CoreTeam, type Workflow } from './core-api'
 import { nameOf, useAppData, useLoad } from './data'
@@ -271,6 +272,7 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
               run(() => coreApi.plan(item.id, { dueOn: e.currentTarget.value || null }))
             }
           />
+          <CapacityNote item={item} />
         </dd>
         <dt>Estimate ({team?.estimateUnit ?? 'hours'})</dt>
         <dd>
