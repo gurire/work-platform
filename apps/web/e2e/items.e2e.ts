@@ -28,6 +28,9 @@ test('the items list keeps its filters in the address and walks with j and k', a
     'true',
   )
 
+  // The list has to be there before j has anything to walk.
+  await expect(rows.first().locator('.md-tag-review')).toBeVisible()
+
   // j opens the first item and then the next, with its place in the list.
   await page.keyboard.press('j')
   await expect(page.locator('.mx-panel-nav')).toContainText('1 of')
