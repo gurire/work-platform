@@ -9,12 +9,14 @@ export interface AuthStackProps extends StackProps {
 
 /**
  * Sign-in (specs/sign-in.md): one invite-only Cognito user pool per environment, two-step
- * sign-in with an authenticator app, and a public web client using the code flow with PKCE.
+ * sign-in with an authenticator app. The web client lives in the hosting stack, because it
+ * has to know the site's address.
  * The Lite plan has no monthly charge for the first 10,000 users.
  */
 export class AuthStack extends Stack {
   readonly userPool: cognito.UserPool
-  readonly webClient: cognito.UserPoolClient
+  /** Address of the managed sign-in pages. */
+  readonly signInDomain: string
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props)
@@ -48,30 +50,13 @@ export class AuthStack extends Stack {
       removalPolicy: config.retainData ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     })
 
-    this.webClient = this.userPool.addClient('Web', {
-      userPoolClientName: `${config.prefix}-web`,
-      generateSecret: false,
-      authFlows: { userSrp: true },
-      preventUserExistenceErrors: true,
-      supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],
-      oAuth: {
-        flows: { authorizationCodeGrant: true },
-        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [...config.appUrls],
-        logoutUrls: [...config.appUrls],
-      },
-      idTokenValidity: Duration.hours(1),
-      accessTokenValidity: Duration.hours(1),
-      refreshTokenValidity: Duration.hours(12),
-      enableTokenRevocation: true,
-    })
-
     const domain = this.userPool.addDomain('Domain', {
       cognitoDomain: { domainPrefix: config.authDomainPrefix },
     })
 
+    this.signInDomain = domain.baseUrl()
+
     new CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId })
-    new CfnOutput(this, 'WebClientId', { value: this.webClient.userPoolClientId })
     new CfnOutput(this, 'SignInDomain', { value: domain.baseUrl() })
   }
 }

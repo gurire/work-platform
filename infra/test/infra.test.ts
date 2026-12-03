@@ -56,13 +56,28 @@ describe('auth stack (specs/sign-in.md)', () => {
   })
 
   it('gives the browser a public client with the code flow only, and no secret', () => {
-    const t = auth('dev')
+    const t = hosting('dev')
     t.hasResourceProperties('AWS::Cognito::UserPoolClient', {
       GenerateSecret: false,
       AllowedOAuthFlows: ['code'],
-      CallbackURLs: ['http://localhost:5173/'],
+      // The deployed site's own address first, then the local machine for dev.
+      CallbackURLs: [Match.objectLike({ 'Fn::Join': Match.anyValue() }), 'http://localhost:5173/'],
       PreventUserExistenceErrors: 'ENABLED',
     })
+    // Prod sends people back to its own site and nowhere else.
+    hosting('prod').hasResourceProperties('AWS::Cognito::UserPoolClient', {
+      CallbackURLs: [Match.objectLike({ 'Fn::Join': Match.anyValue() })],
+    })
+  })
+
+  it('tells the API where sign-in lives and lets it send invitations, nothing more', () => {
+    const t = hosting('dev')
+    const defs = JSON.stringify(t.findResources('AWS::ECS::TaskDefinition'))
+    for (const name of ['COGNITO_USER_POOL_ID', 'COGNITO_CLIENT_ID', 'COGNITO_DOMAIN'])
+      expect(defs).toContain(`"Name":"${name}"`)
+    const policies = JSON.stringify(t.findResources('AWS::IAM::Policy'))
+    expect(policies).toContain('cognito-idp:AdminCreateUser')
+    expect(policies).not.toContain('cognito-idp:*')
   })
 
   it('keeps prod accounts if the stack is deleted, and lets dev go', () => {

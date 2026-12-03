@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront'
+import * as cognito from 'aws-cdk-lib/aws-cognito'
+import * as iam from 'aws-cdk-lib/aws-iam'
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins'
 import * as cw from 'aws-cdk-lib/aws-cloudwatch'
 import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions'
@@ -25,8 +27,9 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export interface HostingStackProps extends StackProps {
   readonly config: EnvConfig
   readonly attachmentsBucket: s3.IBucket
-  readonly userPoolId: string
-  readonly userPoolClientId: string
+  readonly userPool: cognito.IUserPool
+  /** Address of Cognito's managed sign-in pages. */
+  readonly signInDomain: string
 }
 
 /**
@@ -77,7 +80,8 @@ export class HostingStack extends Stack {
     const task = new ecs.FargateTaskDefinition(this, 'ApiTask', { cpu: 256, memoryLimitMiB: 512 })
     const dbSecret = db.secret
     if (!dbSecret) throw new Error('The database must have a generated secret')
-    task.addContainer('api', {
+    const firstAdmin = process.env['WM_FIRST_ADMIN_EMAIL']
+    const api = task.addContainer('api', {
       // CDK builds apps/api/Dockerfile and pushes it to its own bootstrap repository at deploy
       // time, using its publishing role, so the GitHub deploy role needs no extra rights.
       image: ecs.ContainerImage.fromAsset(REPO_ROOT, {
@@ -93,8 +97,11 @@ export class HostingStack extends Stack {
         DATABASE_PORT: db.dbInstanceEndpointPort,
         DATABASE_NAME: 'workplatform',
         WM_FILES_BUCKET: props.attachmentsBucket.bucketName,
-        COGNITO_USER_POOL_ID: props.userPoolId,
-        COGNITO_CLIENT_ID: props.userPoolClientId,
+        COGNITO_USER_POOL_ID: props.userPool.userPoolId,
+        // The web app reads the sign-in address from the API (GET /config).
+        COGNITO_DOMAIN: props.signInDomain,
+        // Lets the first org admin into an empty database (specs/people-admin.md).
+        ...(firstAdmin ? { WM_FIRST_ADMIN_EMAIL: firstAdmin } : {}),
       },
       secrets: {
         DATABASE_USER: ecs.Secret.fromSecretsManager(dbSecret, 'username'),
@@ -106,6 +113,13 @@ export class HostingStack extends Stack {
       }),
     })
     props.attachmentsBucket.grantReadWrite(task.taskRole)
+    // Adding a person sends their sign-in invitation; nothing else in Cognito is allowed.
+    task.taskRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        actions: ['cognito-idp:AdminCreateUser'],
+        resources: [props.userPool.userPoolArn],
+      }),
+    )
 
     const service = new ecs.FargateService(this, 'Api', {
       cluster,
@@ -170,6 +184,30 @@ export class HostingStack extends Stack {
         },
       },
     })
+    // The browser's sign-in client. It is made here, not with the user pool, because Cognito
+    // only sends people back to addresses it has been told about, and the site's address is
+    // only known once the distribution exists.
+    const siteUrl = `https://${site.distributionDomainName}/`
+    const webClient = new cognito.UserPoolClient(this, 'WebClient', {
+      userPool: props.userPool,
+      userPoolClientName: `${config.prefix}-web`,
+      generateSecret: false,
+      authFlows: { userSrp: true },
+      preventUserExistenceErrors: true,
+      supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        callbackUrls: [siteUrl, ...config.appUrls],
+        logoutUrls: [siteUrl, ...config.appUrls],
+      },
+      idTokenValidity: Duration.hours(1),
+      accessTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.hours(12),
+      enableTokenRevocation: true,
+    })
+    api.addEnvironment('COGNITO_CLIENT_ID', webClient.userPoolClientId)
+
     const dist = join(REPO_ROOT, 'apps', 'web', 'dist')
     if (existsSync(join(dist, 'index.html'))) {
       new s3deploy.BucketDeployment(this, 'WebFiles', {
@@ -210,7 +248,8 @@ export class HostingStack extends Stack {
       alarm.addOkAction(new cwActions.SnsAction(alerts))
     }
 
-    new CfnOutput(this, 'SiteUrl', { value: `https://${site.distributionDomainName}/` })
+    new CfnOutput(this, 'SiteUrl', { value: siteUrl })
+    new CfnOutput(this, 'WebClientId', { value: webClient.userPoolClientId })
     new CfnOutput(this, 'ClusterName', { value: cluster.clusterName })
     new CfnOutput(this, 'ServiceName', { value: service.serviceName })
   }

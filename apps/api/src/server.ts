@@ -1,3 +1,5 @@
+import { ensureFirstAdmin } from './bootstrap.js'
+import { cognitoInviter, noInviter } from './invites.js'
 import { mkdirSync } from 'node:fs'
 import { buildApp } from './app.js'
 import { createPgliteDb, type Db } from './db/db.js'
@@ -19,6 +21,8 @@ async function main(): Promise<void> {
   // Cognito sign-in (specs/sign-in.md): on when both settings are given.
   const userPoolId = process.env['COGNITO_USER_POOL_ID']
   const clientId = process.env['COGNITO_CLIENT_ID']
+  /** The managed sign-in pages, e.g. https://gurire-wm-dev.auth.ap-south-1.amazoncognito.com */
+  const cognitoDomain = process.env['COGNITO_DOMAIN']
   const verifyIdToken = userPoolId && clientId ? cognitoVerifier(userPoolId, clientId) : undefined
   if (isProduction) {
     if (!verifyIdToken) {
@@ -51,6 +55,16 @@ async function main(): Promise<void> {
   const applied = await migrate(db)
   // Sample data is for development only; a real database never gets it.
   if (!isProduction) await seedDevData(db)
+  // A real database starts with nobody in it: let the first org admin in (specs/people-admin.md).
+  const invite = userPoolId && isProduction ? await cognitoInviter(userPoolId) : noInviter
+  const first = isProduction
+    ? await ensureFirstAdmin(db, process.env['WM_FIRST_ADMIN_EMAIL'], invite).catch(
+        (error: unknown) => {
+          console.error('The first admin was added but could not be invited:', error)
+          return { created: true }
+        },
+      )
+    : { created: false }
 
   // Signed code events (specs/code-status.md). Locally a fixed development secret is used so
   // `pnpm code-event` works; a real deployment must set its own and never this one.
@@ -67,6 +81,11 @@ async function main(): Promise<void> {
     codeWebhookSecret,
     ...(verifyIdToken ? { verifyIdToken } : {}),
     files,
+    invite,
+    publicConfig: {
+      auth:
+        cognitoDomain && clientId ? { domain: cognitoDomain.replace(/\/$/, ''), clientId } : null,
+    },
   })
   // Recurring runs: check for due schedules every minute.
   const tick = () =>
@@ -77,6 +96,7 @@ async function main(): Promise<void> {
   setInterval(tick, 60_000).unref()
   tick()
   if (applied.length > 0) app.log.info({ applied }, 'migrations applied')
+  if (first.created) app.log.info(first, 'first org admin added')
   if (devAuth) {
     app.log.warn('Development sign-in is ON: callers choose their user with the x-dev-user header.')
   } else {

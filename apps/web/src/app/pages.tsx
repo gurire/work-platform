@@ -8,6 +8,7 @@ import { InboxPage } from './inbox'
 import { DashboardPage, PlanPage, RequestsPage } from './views'
 import { KitPage } from './KitPage'
 import { ItemsPage } from './items'
+import { AdminPage } from './admin'
 import { hrefFor } from './routes'
 
 function Page({
@@ -47,6 +48,8 @@ export function PageFor({ route }: { route: MRoute }) {
       return <ItemFullPage itemKey={route.key} />
     case 'items':
       return <ItemsPage query={route.query} />
+    case 'admin':
+      return <AdminPage />
     case 'plan':
       return <PlanPage />
     case 'dashboard':

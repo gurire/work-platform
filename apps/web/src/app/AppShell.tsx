@@ -157,6 +157,8 @@ function titleFor(route: MRoute, projects: CoreProject[], teams: CoreTeam[]): st
       return route.key
     case 'items':
       return 'All items'
+    case 'admin':
+      return 'People and teams'
     case 'plan':
       return 'Calendar and workload'
     case 'kit':

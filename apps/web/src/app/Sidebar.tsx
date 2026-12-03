@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   Settings,
+  Users,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Avatar, Counter } from '../design/components'
@@ -159,6 +160,15 @@ export function Sidebar({ route, open, onSearch, onNavigate }: SidebarProps) {
       </div>
 
       <div className="mx-side-foot">
+        {me?.orgRole === 'org_admin' ? (
+          <NavLink
+            href={hrefFor({ page: 'admin' })}
+            active={is('admin')}
+            icon={<Users size={18} aria-hidden="true" />}
+          >
+            People &amp; teams
+          </NavLink>
+        ) : null}
         <NavLink
           href={hrefFor({ page: 'settings' })}
           active={is('settings')}

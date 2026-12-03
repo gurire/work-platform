@@ -15,8 +15,8 @@ your PC with your own AWS sign-in (never in a Claude session).
 Merging to main runs the deploy workflow, which deploys the Dev stage, including the
 `wm-dev-auth` stack. Prod deploys only when you run the workflow by hand.
 
-Before deploying Prod, put its real web address in `infra/lib/config.ts` (`appUrls`). Until
-then Prod has a placeholder address, so nobody can sign in to Prod.
+The deployed site's own address is registered with Cognito automatically. `appUrls` in
+`infra/lib/config.ts` is only for extra addresses, such as a custom domain.
 
 Find the values you need (Dev shown):
 
@@ -24,9 +24,16 @@ Find the values you need (Dev shown):
 aws cloudformation describe-stacks --stack-name wm-dev-auth --region ap-south-1 --query "Stacks[0].Outputs" --output table
 ```
 
-You get `UserPoolId`, `WebClientId` and `SignInDomain`.
+You get `UserPoolId` and `SignInDomain`. `WebClientId` is an output of the `wm-dev-hosting`
+stack (same command with that stack name).
+
+The deployed site needs none of these typed in: it reads them from the API when it loads.
 
 ## 2. Invite a person
+
+On a deployed site, an org admin does this from **People & teams**: adding a person creates
+the Work Platform user and sends the Cognito invitation together. The command below is the
+by-hand equivalent, for when the site itself is unreachable.
 
 Every person needs two things with the same email: a Cognito account and a Work Platform user.
 

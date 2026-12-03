@@ -142,6 +142,12 @@ const MESSAGES: Record<string, string> = {
   unknown_item: 'no item with that key (or it is in a team you cannot see)',
   too_many_links: 'an item can have at most 50 links',
   too_many_views: 'you can save at most 50 views',
+  email_in_use: 'someone with that email is already here',
+  team_exists: 'a team with that key already exists',
+  last_admin: 'there must always be at least one org admin',
+  invite_failed: 'the invitation could not be sent; try again in a minute',
+  no_email: 'this person has no email address to invite',
+  not_invited: 'you have not been invited to the Work Platform',
   bad_field_value: 'that value does not fit the field',
   options_required: 'add at least one option',
   not_allowed: 'that move is not allowed from this stage',
@@ -804,4 +810,45 @@ export const bulkApi = {
       removeLabels?: string[]
     },
   ) => request<BulkResult>('/core/items/bulk', json('POST', { ids, set })),
+}
+
+export interface AdminPerson {
+  id: string
+  name: string
+  email: string | null
+  orgRole: string
+  signedIn: boolean
+  teams: { teamId: string; role: string }[]
+}
+
+export interface AdminTeam {
+  id: string
+  key: string
+  name: string
+  isPrivate: boolean
+}
+
+/** People and teams, for org admins. */
+export const adminApi = {
+  overview: () => request<{ people: AdminPerson[]; teams: AdminTeam[] }>('/core/admin/people'),
+  addPerson: (name: string, email: string, orgRole: string) =>
+    request<{ id: string; invitation: string }>(
+      '/core/admin/people',
+      json('POST', { name, email, orgRole }),
+    ),
+  editPerson: (id: string, change: { name?: string; orgRole?: string }) =>
+    request<unknown>(`/core/admin/people/${enc(id)}`, json('PATCH', change)),
+  invite: (id: string) =>
+    request<{ invitation: string }>(`/core/admin/people/${enc(id)}/invite`, json('POST', {})),
+  addTeam: (key: string, name: string, isPrivate: boolean) =>
+    request<{ id: string }>('/core/admin/teams', json('POST', { key, name, isPrivate })),
+  setMember: (teamId: string, userId: string, role: string) =>
+    request<unknown>(
+      `/core/admin/teams/${enc(teamId)}/members/${enc(userId)}`,
+      json('PUT', { role }),
+    ),
+  removeMember: (teamId: string, userId: string) =>
+    request<unknown>(`/core/admin/teams/${enc(teamId)}/members/${enc(userId)}`, {
+      method: 'DELETE',
+    }),
 }

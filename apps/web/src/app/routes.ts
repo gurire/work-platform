@@ -15,6 +15,8 @@ export type MRoute =
   | { page: 'requests' }
   | { page: 'settings'; teamId?: string }
   | { page: 'kit' }
+  /** People and teams, for org admins. */
+  | { page: 'admin' }
   | { page: 'not-found'; path: string }
 
 export const PREFIX = '#/m'
@@ -39,6 +41,7 @@ export function parseMRoute(hash: string): MRoute {
       first === 'plan' ||
       first === 'dashboard' ||
       first === 'requests' ||
+      first === 'admin' ||
       first === 'kit'
     ) {
       return { page: first }

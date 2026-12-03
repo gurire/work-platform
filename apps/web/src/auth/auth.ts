@@ -25,10 +25,35 @@ const PENDING_KEY = 'wm.auth.pending'
 /** Refresh a little before the ID token runs out. */
 const REFRESH_EARLY_MS = 2 * 60_000
 
-export function authConfig(): AuthConfig | null {
+/** Build-time settings, used when trying Cognito from a local machine. */
+function builtIn(): { domain: string; clientId: string } | null {
   const domain = import.meta.env['VITE_COGNITO_DOMAIN'] as string | undefined
   const clientId = import.meta.env['VITE_COGNITO_CLIENT_ID'] as string | undefined
-  if (!domain || !clientId) return null
+  return domain && clientId ? { domain, clientId } : null
+}
+
+/** What the API said at start-up: undefined until asked, null for development sign-in. */
+let served: { domain: string; clientId: string } | null | undefined
+
+/**
+ * Asks the API where people sign in, so one build of the site works in every environment.
+ * Call once before the app starts; build-time settings win when present.
+ */
+export async function loadAuthConfig(): Promise<void> {
+  if (builtIn()) return
+  const response = await fetch('/api/config')
+  if (!response.ok) throw new Error(`settings could not be read (${response.status})`)
+  const body = (await response.json()) as { auth?: { domain?: string; clientId?: string } | null }
+  served =
+    body.auth?.domain && body.auth.clientId
+      ? { domain: body.auth.domain, clientId: body.auth.clientId }
+      : null
+}
+
+export function authConfig(): AuthConfig | null {
+  const found = builtIn() ?? served ?? null
+  if (!found) return null
+  const { domain, clientId } = found
   return { domain: domain.replace(/\/$/, ''), clientId, redirectUri: `${window.location.origin}/` }
 }
 
