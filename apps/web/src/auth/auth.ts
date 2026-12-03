@@ -35,19 +35,49 @@ function builtIn(): { domain: string; clientId: string } | null {
 /** What the API said at start-up: undefined until asked, null for development sign-in. */
 let served: { domain: string; clientId: string } | null | undefined
 
-/**
- * Asks the API where people sign in, so one build of the site works in every environment.
- * Call once before the app starts; build-time settings win when present.
- */
-export async function loadAuthConfig(): Promise<void> {
-  if (builtIn()) return
+const SERVED_KEY = 'wm.auth.config'
+
+async function askApi(): Promise<{ domain: string; clientId: string } | null> {
   const response = await fetch('/api/config')
   if (!response.ok) throw new Error(`settings could not be read (${response.status})`)
   const body = (await response.json()) as { auth?: { domain?: string; clientId?: string } | null }
-  served =
+  const found =
     body.auth?.domain && body.auth.clientId
       ? { domain: body.auth.domain, clientId: body.auth.clientId }
       : null
+  try {
+    sessionStorage.setItem(SERVED_KEY, JSON.stringify(found))
+  } catch {
+    // Storage blocked: the settings are simply asked for again next time.
+  }
+  return found
+}
+
+/**
+ * Asks the API where people sign in, so one build of the site works in every environment.
+ * Call once before the app starts; build-time settings win when present. The answer is kept
+ * for the browser tab, so a reload does not wait for the API; it is checked again in the
+ * background and used from the next load.
+ */
+export async function loadAuthConfig(): Promise<void> {
+  if (builtIn()) return
+  const kept = (() => {
+    try {
+      return sessionStorage.getItem(SERVED_KEY)
+    } catch {
+      return null
+    }
+  })()
+  if (kept !== null) {
+    try {
+      served = JSON.parse(kept) as { domain: string; clientId: string } | null
+      void askApi().catch(() => undefined)
+      return
+    } catch {
+      // Unreadable: ask again below.
+    }
+  }
+  served = await askApi()
 }
 
 export function authConfig(): AuthConfig | null {
