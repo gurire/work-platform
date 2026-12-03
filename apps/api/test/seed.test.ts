@@ -22,6 +22,8 @@ describe('migrations and dev seed', () => {
       '0012_working_together',
       '0013_intake',
       '0014_commitments',
+      '0015_item_events',
+      '0016_links_and_views',
     ])
     expect(await migrate(db)).toEqual([])
     await seedDevData(db, 40, 10)

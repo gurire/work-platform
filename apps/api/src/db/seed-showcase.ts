@@ -8,7 +8,7 @@
  * pages are full. File bytes are written by writeSampleFiles once the file store exists.
  */
 import { deflateSync } from 'node:zlib'
-import { nextRunAfter, type ScheduleRule } from '@wm/shared'
+import { itemFiltersToQuery, nextRunAfter, parseItemFilters, type ScheduleRule } from '@wm/shared'
 import type { Queryable } from './db.js'
 import type { FileStore } from '../files.js'
 
@@ -484,6 +484,8 @@ export async function seedShowcase(db: Queryable, now = Date.now()): Promise<voi
   await seedFiles(db, ids, now)
   await seedFields(db)
   await seedCommitments(db, ids, now)
+  await seedActivity(db, ids, now)
+  await seedLinksAndViews(db, ids)
   await seedInbox(db, ids, now)
 }
 
@@ -1012,6 +1014,82 @@ async function seedFields(db: Queryable): Promise<void> {
       ('ops-budget', 'OPS', 'budget_line', 'Budget line', 'pick_one', '["Events","Facilities","Travel"]', 12),
       ('eng-severity', 'ENG', 'severity', 'Severity', 'pick_one', '["Low","Medium","High","Critical"]', 10)
     ON CONFLICT DO NOTHING`)
+  // A spread of values, so the field filters and columns on the Items list have something to show.
+  // hashtext(id) scatters them; seq would not, because the sample items are dealt out in turn.
+  await db.query(`UPDATE work_items SET fields = fields || jsonb_build_object(
+        'budget_line', (ARRAY['Events','Facilities','Travel'])[1 + abs(hashtext(id)) % 3],
+        'attendees', 20 + (abs(hashtext(id || 'a')) % 9) * 15,
+        'venue', (ARRAY['Town Hall','Conference room B','Rooftop','Online'])[1 + abs(hashtext(id || 'v')) % 4])
+      WHERE team_id = 'OPS' AND abs(hashtext(id)) % 4 <> 0`)
+  await db.query(`UPDATE work_items SET fields = fields || jsonb_build_object(
+        'severity', (ARRAY['Low','Medium','High','Critical'])[1 + abs(hashtext(id)) % 4])
+      WHERE team_id = 'ENG' AND abs(hashtext(id)) % 3 <> 0`)
+  await db.query(`UPDATE work_items SET fields = fields || jsonb_build_object(
+        'frequency', (ARRAY['Monthly','Quarterly','Yearly'])[1 + abs(hashtext(id)) % 3],
+        'source', (ARRAY['Census of India','IMD','Agmarknet','UDISE+'])[1 + abs(hashtext(id || 's')) % 4])
+      WHERE team_id = 'DATA' AND abs(hashtext(id)) % 2 = 1`)
+}
+
+/** Typed links between sample items, and two saved views of the Items list. */
+async function seedLinksAndViews(db: Queryable, ids: Map<string, string>): Promise<void> {
+  const links: readonly (readonly [string, string, string])[] = [
+    ['rate', 'relates_to', 'login'],
+    ['rain', 'split_into', 'village'],
+    ['deck', 'relates_to', 'rate'],
+  ]
+  for (const [from, kind, to] of links) {
+    const [a, b] = [ids.get(from), ids.get(to)]
+    if (!a || !b) continue
+    await db.query(
+      `INSERT INTO item_links (id, from_id, to_id, kind, created_by) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT DO NOTHING`,
+      [`show-link-${from}-${to}`, a, b, kind, ASHA],
+    )
+  }
+  const views: readonly (readonly [string, string, string, boolean])[] = [
+    ['show-view-overdue', 'Overdue, oldest first', 'due=overdue&sort=due&dir=asc', true],
+    ['show-view-flight', 'API and Web in flight', 'team=API,WEB&stage=doing,review', false],
+  ]
+  for (const [id, name, query, shared] of views) {
+    await db.query(
+      `INSERT INTO saved_views (id, owner_id, name, query, shared) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT DO NOTHING`,
+      [id, ASHA, name, itemFiltersToQuery(parseItemFilters(query)), shared],
+    )
+  }
+}
+
+/** A few recorded changes, so the Activity tab has more than stage moves to show. */
+async function seedActivity(db: Queryable, ids: Map<string, string>, now: number): Promise<void> {
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString()
+  const due = (days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10)
+  // [item ref, hours ago, actor, field, before, after]
+  type Event = readonly [string, number, string, string, unknown, unknown]
+  const events: readonly Event[] = [
+    ['rate', 200, 'user-3', 'priority', 2, 4],
+    ['rate', 190, 'user-3', 'owner', 'user-5', ASHA],
+    ['rate', 150, ASHA, 'due', due(-9), due(-2)],
+    ['rate', 149, ASHA, 'labels', ['portal'], ['portal', 'security']],
+    ['rate', 70, ASHA, 'estimate', 3, 5],
+    [
+      'rate',
+      30,
+      'user-3',
+      'title',
+      'Rate limits for the data API',
+      'Rate limits for the public data API',
+    ],
+    ['login', 60, 'user-9', 'due', null, due(4)],
+    ['login', 22, 'user-9', 'priority', 1, 3],
+  ]
+  for (const [ref, hoursAgo, actor, field, before, after] of events) {
+    const itemId = ids.get(ref)
+    if (!itemId) continue
+    await db.query(
+      'INSERT INTO item_events (item_id, at, actor_id, field, before, after) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)',
+      [itemId, at(hoursAgo), actor, field, JSON.stringify(before), JSON.stringify(after)],
+    )
+  }
 }
 
 async function seedInbox(db: Queryable, ids: Map<string, string>, now: number): Promise<void> {

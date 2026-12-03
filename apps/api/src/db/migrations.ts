@@ -638,6 +638,50 @@ const MIGRATIONS: readonly { id: string; sql: string }[] = [
         'run_started', 'run_blocked', 'request_new', 'request_update', 'waiting_on'));
     `,
   },
+  {
+    // Item events (specs/data-model.md rule 30): who changed what, from what, to what, when.
+    // Expand only. Stage moves stay in stage_history.
+    id: '0015_item_events',
+    sql: `
+      CREATE TABLE item_events (
+        seq       bigserial PRIMARY KEY,
+        item_id   text NOT NULL REFERENCES work_items (id),
+        at        timestamptz NOT NULL DEFAULT now(),
+        actor_id  text,
+        field     text NOT NULL CHECK (length(field) BETWEEN 1 AND 60),
+        before    jsonb,
+        after     jsonb
+      );
+      CREATE INDEX item_events_item ON item_events (item_id, seq);
+    `,
+  },
+  {
+    // Typed links between items, and saved views of the Items list. Expand only.
+    id: '0016_links_and_views',
+    sql: `
+      CREATE TABLE item_links (
+        id          text PRIMARY KEY,
+        from_id     text NOT NULL REFERENCES work_items (id),
+        to_id       text NOT NULL REFERENCES work_items (id),
+        kind        text NOT NULL CHECK (kind IN ('relates_to', 'duplicate_of', 'split_into', 'merged_into')),
+        created_by  text NOT NULL REFERENCES users (id),
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        CHECK (from_id <> to_id),
+        UNIQUE (from_id, to_id, kind)
+      );
+      CREATE INDEX item_links_to ON item_links (to_id);
+
+      CREATE TABLE saved_views (
+        id          text PRIMARY KEY,
+        owner_id    text NOT NULL REFERENCES users (id),
+        name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        query       text NOT NULL CHECK (length(query) <= 4000),
+        shared      boolean NOT NULL DEFAULT false,
+        created_at  timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX saved_views_owner ON saved_views (owner_id);
+    `,
+  },
 ]
 
 export async function migrate(db: Db): Promise<string[]> {

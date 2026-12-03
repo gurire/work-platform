@@ -2,7 +2,14 @@
  * The Midnight app's calls to the API. Development sign-in uses the same saved user as the
  * old screens; with Cognito configured, calls carry the ID token.
  */
-import type { DoneOutcome, FieldType, PriorityName, StageType, TypeCounts } from '@wm/shared'
+import type {
+  DoneOutcome,
+  FieldType,
+  LinkKind,
+  PriorityName,
+  StageType,
+  TypeCounts,
+} from '@wm/shared'
 import { authConfig, idToken, startSignIn } from '../auth/auth'
 
 export interface CoreStage {
@@ -129,6 +136,13 @@ const MESSAGES: Record<string, string> = {
   too_many_fields: 'a team can have at most 25 fields of its own',
   too_many_stages: 'a team can have at most 30 stages',
   field_exists: 'a field with that name already exists',
+  unknown_field: 'this team does not have that field switched on',
+  link_exists: 'these two items are already linked that way',
+  link_to_self: 'an item cannot be linked to itself',
+  unknown_item: 'no item with that key (or it is in a team you cannot see)',
+  too_many_links: 'an item can have at most 50 links',
+  too_many_views: 'you can save at most 50 views',
+  bad_field_value: 'that value does not fit the field',
   options_required: 'add at least one option',
   not_allowed: 'that move is not allowed from this stage',
   requirements_missing: 'finish the stage’s requirements first',
@@ -342,6 +356,8 @@ export interface SearchResult {
   snippet: string | null
 }
 
+const pictureCache = new Map<string, Promise<string>>()
+
 export const workApi = {
   comments: (id: string) =>
     request<{ canComment: boolean; comments: CommentView[] }>(`/items/${enc(id)}/comments`),
@@ -421,6 +437,24 @@ export const workApi = {
     a.download = attachment.name
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  },
+  /** A picture's bytes as an address an <img> can show. Fetched once, then kept for the visit. */
+  pictureUrl: (attachment: Attachment): Promise<string> => {
+    const cached = pictureCache.get(attachment.id)
+    if (cached) return cached
+    const loading = (async () => {
+      const identity: Record<string, string> = auth
+        ? { authorization: `Bearer ${(await idToken(auth)) ?? ''}` }
+        : { 'x-dev-user': devUser() }
+      const res = await fetch(`/api/core/attachments/${enc(attachment.id)}/content`, {
+        headers: identity,
+      })
+      if (!res.ok) throw new Error('the picture could not be loaded')
+      return URL.createObjectURL(await res.blob())
+    })()
+    pictureCache.set(attachment.id, loading)
+    loading.catch(() => pictureCache.delete(attachment.id))
+    return loading
   },
   removeAttachment: (attachmentId: string) =>
     request<unknown>(`/core/attachments/${enc(attachmentId)}`, { method: 'DELETE' }),
@@ -639,4 +673,135 @@ export const briefApi = {
     request<{ capacity: Capacity | null }>(`/core/items/${enc(itemId)}/capacity`).then(
       (b) => b.capacity,
     ),
+}
+
+/** One page of the Items list, with the counts the status strip and the filters show. */
+export interface ItemList {
+  items: CoreItem[]
+  total: number
+  page: number
+  pages: number
+  pageSize: number
+  strip: TypeCounts
+  facets: Record<'team' | 'owner' | 'priority' | 'project' | 'label', Record<string, number>>
+  missingIds: string[]
+  /** Fields switched on in the teams the reader can see, merged by key. */
+  fields: ListField[]
+  /** Counts per option for each pick and person field. */
+  fieldFacets: Record<string, Record<string, number>>
+}
+
+export interface ListField {
+  key: string
+  label: string
+  type: FieldType
+  options: string[]
+  teamIds: string[]
+}
+
+export const fieldsApi = {
+  /** Saves field values on an item; an empty value clears the field. */
+  set: (itemId: string, values: Record<string, unknown>) =>
+    request<{ fields: Record<string, unknown> }>(
+      `/core/items/${enc(itemId)}/fields`,
+      json('PATCH', { values }),
+    ),
+}
+
+export const listApi = {
+  /** `query` is a filter query string as built by itemFiltersToQuery. */
+  items: (query: string) => request<ItemList>(`/core/items${query ? `?${query}` : ''}`),
+  /** Downloads the whole view as a CSV file; resolves with how many items matched. */
+  exportCsv: async (query: string): Promise<{ total: number }> => {
+    const identity: Record<string, string> = auth
+      ? { authorization: `Bearer ${(await idToken(auth)) ?? ''}` }
+      : { 'x-dev-user': devUser() }
+    const res = await fetch(`/api/core/items-export${query ? `?${query}` : ''}`, {
+      headers: identity,
+    })
+    if (!res.ok) throw new Error('the view could not be exported')
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `work-platform-view-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    return { total: Number(res.headers.get('x-total-count') ?? 0) }
+  },
+}
+
+export interface ActivityEntry {
+  id: string
+  at: string
+  actorId: string | null
+  kind: 'created' | 'moved' | 'changed'
+  /** For a change: the built-in property, or `field:<key>` for a team or library field. */
+  field?: string
+  label?: string
+  type?: FieldType
+  before?: unknown
+  after?: unknown
+  moveKind?: string
+  reason?: string | null
+}
+
+export const activityApi = {
+  list: (itemId: string) =>
+    request<{ entries: ActivityEntry[]; total: number; milestones: Record<string, string> }>(
+      `/core/items/${enc(itemId)}/activity`,
+    ),
+}
+
+export interface ItemLink {
+  id: string
+  kind: LinkKind
+  direction: 'out' | 'in'
+  /** The link as it reads from this item: "Split into", "Split from"… */
+  label: string
+  item: { id: string; key: string; title: string; teamId: string; stageType: StageType }
+}
+
+export const linksApi = {
+  list: (itemId: string) =>
+    request<{ links: ItemLink[]; hidden: number; canEdit: boolean }>(
+      `/core/items/${enc(itemId)}/links`,
+    ),
+  add: (itemId: string, kind: LinkKind, to: string) =>
+    request<{ id: string }>(`/core/items/${enc(itemId)}/links`, json('POST', { kind, to })),
+  remove: (linkId: string) => request<unknown>(`/core/links/${enc(linkId)}`, { method: 'DELETE' }),
+}
+
+export interface SavedView {
+  id: string
+  name: string
+  query: string
+  shared: boolean
+  ownerId: string
+  mine: boolean
+}
+
+export const savedViewsApi = {
+  list: () => request<{ views: SavedView[] }>('/core/saved-views').then((b) => b.views),
+  save: (name: string, query: string, shared: boolean) =>
+    request<{ id: string }>('/core/saved-views', json('POST', { name, query, shared })),
+  remove: (id: string) => request<unknown>(`/core/saved-views/${enc(id)}`, { method: 'DELETE' }),
+}
+
+export interface BulkResult {
+  changed: number
+  unchanged: number
+  skipped: { id: string; key: string | null; reason: string }[]
+}
+
+export const bulkApi = {
+  apply: (
+    ids: string[],
+    set: {
+      assigneeId?: string | null
+      priority?: number
+      dueOn?: string | null
+      addLabels?: string[]
+      removeLabels?: string[]
+    },
+  ) => request<BulkResult>('/core/items/bulk', json('POST', { ids, set })),
 }

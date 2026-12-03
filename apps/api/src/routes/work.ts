@@ -2,6 +2,7 @@
  * Working together (phase 3): recurring schedules and runs, item descriptions, attachments and
  * search. Comments, mentions, the inbox and reviews already have their own routes.
  */
+import { itemSnapshot, recordItemEvents } from '../item-events.js'
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
@@ -83,10 +84,12 @@ export function registerWorkRoutes(
       const ok = await access(request, reply, request.params.id, 'item.edit')
       if (!ok) return
       const text = request.body.description.trim()
+      const snapshot = await itemSnapshot(db, ok.item.id)
       await db.query('UPDATE work_items SET description = $2, updated_at = now() WHERE id = $1', [
         ok.item.id,
         text || null,
       ])
+      await recordItemEvents(db, ok.principal.id, ok.item.id, snapshot)
       return { description: text || null }
     },
   )

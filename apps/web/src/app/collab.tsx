@@ -5,6 +5,7 @@ import { Avatar, Button, EmptyState, IconButton, RunTag, StatusTag } from '../de
 import { workApi, type CoreItem, type CoreTeam } from './core-api'
 import { nameOf, useAppData, useLoad } from './data'
 import { shortDate } from './work'
+import { Thumbs } from './files'
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
@@ -599,6 +600,7 @@ export function FilesPanel({ itemId }: { itemId: string }) {
           text="Pictures, documents, PDFs and spreadsheets, up to 25 MB each."
         />
       ) : null}
+      <Thumbs attachments={loaded.data ?? []} />
       {loaded.data?.map((a) => (
         <div key={a.id} className="mx-file">
           <Paperclip size={16} aria-hidden="true" />

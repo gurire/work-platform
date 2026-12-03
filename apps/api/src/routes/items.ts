@@ -1,3 +1,4 @@
+import { itemSnapshot, recordItemEvents } from '../item-events.js'
 import type { FastifyInstance } from 'fastify'
 import {
   allowedDestinations,
@@ -634,6 +635,7 @@ export function registerItemRoutes(app: FastifyInstance, { db, devAuth }: ItemRo
         overridesAutomatic = open[0]?.kind === 'automatic'
       }
 
+      const snapshot = await itemSnapshot(db, row.id)
       await db.transaction(async (tx) => {
         await tx.query(
           `UPDATE work_items SET ${sets.join(', ')} WHERE id = ${param(row.id)}`,
@@ -690,6 +692,7 @@ export function registerItemRoutes(app: FastifyInstance, { db, devAuth }: ItemRo
           )
         }
       })
+      await recordItemEvents(db, principal.id, row.id, snapshot)
       // A new owner hears about it (specs/comments.md, rule 4.1); never about themselves.
       if (assigneeId !== undefined && nextOwner !== null && nextOwner !== row.assignee_id) {
         await notify(db, [

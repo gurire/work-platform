@@ -93,6 +93,10 @@
   --high-bg: rgb(249 115 22 / 15%);
   --high-fg: #fdba74;
   --high-edge: rgb(249 115 22 / 40%);
+  /* Team and library fields ("CF") */
+  --cf-bg: rgb(168 85 247 / 14%);
+  --cf-fg: #d8b4fe;
+  --cf-edge: rgb(168 85 247 / 45%);
 }
 
 [data-ui='midnight'][data-theme='light'] {
@@ -151,4 +155,7 @@
   --high-bg: #fff7ed;
   --high-fg: #c2410c;
   --high-edge: #fed7aa;
+  --cf-bg: #faf5ff;
+  --cf-fg: #7e22ce;
+  --cf-edge: #e9d5ff;
 }

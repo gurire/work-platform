@@ -21,6 +21,8 @@ describe('Midnight addresses', () => {
       { page: 'project', id: 'census-refresh' },
       { page: 'team', id: 'data' },
       { page: 'item', key: 'DATA-14' },
+      { page: 'items', query: '' },
+      { page: 'items', query: 'team=DATA%2CWEB&stage=doing&sort=due&dir=asc' },
       { page: 'plan' },
       { page: 'dashboard' },
       { page: 'requests' },
