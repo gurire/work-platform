@@ -129,6 +129,8 @@ const MESSAGES: Record<string, string> = {
   too_many_fields: 'a team can have at most 25 fields of its own',
   too_many_stages: 'a team can have at most 30 stages',
   field_exists: 'a field with that name already exists',
+  unknown_field: 'this team does not have that field switched on',
+  bad_field_value: 'that value does not fit the field',
   options_required: 'add at least one option',
   not_allowed: 'that move is not allowed from this stage',
   requirements_missing: 'finish the stage’s requirements first',
@@ -651,6 +653,27 @@ export interface ItemList {
   strip: TypeCounts
   facets: Record<'team' | 'owner' | 'priority' | 'project' | 'label', Record<string, number>>
   missingIds: string[]
+  /** Fields switched on in the teams the reader can see, merged by key. */
+  fields: ListField[]
+  /** Counts per option for each pick and person field. */
+  fieldFacets: Record<string, Record<string, number>>
+}
+
+export interface ListField {
+  key: string
+  label: string
+  type: FieldType
+  options: string[]
+  teamIds: string[]
+}
+
+export const fieldsApi = {
+  /** Saves field values on an item; an empty value clears the field. */
+  set: (itemId: string, values: Record<string, unknown>) =>
+    request<{ fields: Record<string, unknown> }>(
+      `/core/items/${enc(itemId)}/fields`,
+      json('PATCH', { values }),
+    ),
 }
 
 export const listApi = {

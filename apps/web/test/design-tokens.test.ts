@@ -78,6 +78,7 @@ const PAIRS: [string, string][] = [
   ['done-fg', 'done-bg'],
   ['urgent-fg', 'urgent-bg'],
   ['high-fg', 'high-bg'],
+  ['cf-fg', 'cf-bg'],
   ['on-accent', 'accent'],
 ]
 

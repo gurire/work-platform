@@ -34,8 +34,29 @@ and shared as a link.
 10. **The status strip is a filter.** Clicking a status type on the Items page toggles it. On a
     project page it opens the Items list filtered to that project and status type.
 
+## Fields on items
+
+11. **Field values are edited on the item,** under the built-in properties, with an editor that
+    fits the type (text, number, date, pick one, pick many, person, link). An item shows the
+    fields its own team has switched on. A value that does not fit the type is refused, and so
+    is a value for a field the team does not have or has switched off (its stored value stays,
+    data model rule 18). Every change is written to the audit log with the old and new value.
+12. **Fields are filters.** The Items list offers one filter per field switched on in the teams
+    the reader can see: pick and person fields tick values (with counts, rule 6, and "no value");
+    number and date fields take a range; text and link fields take text to look for. A field of a
+    team the reader cannot see cannot be filtered on.
+13. **Fields can be columns.** Any of those fields can be shown as an extra column; the choice is
+    in the address like the filters.
+14. **One key, one field.** When two teams use the same field key with the same type, the list
+    treats them as one field and offers both teams' options. With different types, the first
+    (library, then by position) is used and the other is left out of the list's filters.
+15. **Fields look like fields.** Field filters, columns and values use their own colour so they
+    are never mistaken for built-in properties. Links are shortened in the middle, keeping the
+    site and the end of the path; the full address is the tooltip.
+
 ## Open questions
 
 - Sub-items appear in the list as rows of their own. Should there be a "top-level only" filter?
+- Rule 14 merges fields by key. Should team fields with the same name stay separate instead?
 - Should the last-used filters be remembered per person, or does the list always open clean?
   (Saved views, planned next, may make this unnecessary.)

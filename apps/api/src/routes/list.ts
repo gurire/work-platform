@@ -16,6 +16,7 @@ import type { Db } from '../db/db.js'
 import { resolvePrincipal } from '../principal.js'
 import { ITEM_SELECT, toCoreItem, type CoreItemRow } from './core.js'
 import { iso } from './items.js'
+import { enabledFields } from './item-fields.js'
 
 interface LightRow {
   id: string
@@ -34,6 +35,7 @@ interface LightRow {
   confirmed_at: string | Date | null
   comments: number
   files: number
+  fields: Record<string, unknown> | null
 }
 
 const day = (value: string | Date): string =>
@@ -67,7 +69,7 @@ export function registerListRoutes(
     const light = await db.query<LightRow>(
       `SELECT w.id, w.key, w.title, w.team_id, s.stage_type, w.assignee_id,
               w.fields->'priority' AS priority, w.project_id, w.labels, w.due_on, w.created_at,
-              w.updated_at, w.waiting_on, GREATEST(w.confirmed_at, (SELECT max(h.entered_at) FROM stage_history h
+              w.updated_at, w.waiting_on, w.fields, GREATEST(w.confirmed_at, (SELECT max(h.entered_at) FROM stage_history h
                 WHERE h.item_id = w.id AND h.left_at IS NULL)) AS confirmed_at,
               COALESCE(c.n, 0)::int AS comments, COALESCE(a.n, 0)::int AS files
        FROM work_items w
@@ -96,6 +98,7 @@ export function registerListRoutes(
       files: r.files,
       waitingOn: r.waiting_on,
       confirmedAt: r.confirmed_at === null ? null : iso(r.confirmed_at),
+      fields: r.fields ?? {},
     }))
 
     const [clock] = await db.query<{ d: string | Date }>(
@@ -110,10 +113,16 @@ export function registerListRoutes(
           )
         : new Map<string, string>()
     const teamName = new Map(teams.map((t) => [t.id, t.name]))
+    // Only fields of teams the reader can see can be filtered on or listed.
+    const fields = await enabledFields(
+      db,
+      teams.map((t) => t.id),
+    )
     const result = applyItemFilters(rows, filters, {
       today: day(clock?.d ?? new Date()),
       now: Date.now(),
       me: principal.id,
+      fieldTypes: Object.fromEntries(fields.map((f) => [f.key, f.type])),
       nameOf: (kind, id) => (kind === 'team' ? teamName.get(id) : people.get(id)) ?? id,
     })
 
@@ -132,6 +141,8 @@ export function registerListRoutes(
       pageSize: ITEMS_PAGE_SIZE,
       strip: result.strip,
       facets: result.facets,
+      fields,
+      fieldFacets: result.fieldFacets,
       missingIds: result.missingIds,
     }
   })

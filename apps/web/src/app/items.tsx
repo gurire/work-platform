@@ -27,7 +27,8 @@ import {
   SplitBar,
   StatusTag,
 } from '../design/components'
-import { listApi } from './core-api'
+import { listApi, type ListField } from './core-api'
+import { FieldValue } from './fields'
 import { nameOf, useAppData, useLoad } from './data'
 import { hrefFor } from './routes'
 import { isOverdue, ItemDetail, shortDate } from './work'
@@ -50,7 +51,8 @@ export function isTyping(target: EventTarget | null): boolean {
 interface Option {
   value: string
   label: string
-  count: number
+  /** Left out when the number is not known. */
+  count?: number | undefined
 }
 
 /** A filter button that opens a list of options to tick, each with how many items it has. */
@@ -61,6 +63,8 @@ function FilterMenu({
   onChange,
   open,
   onOpen,
+  tone,
+  end,
 }: {
   label: string
   options: Option[]
@@ -68,13 +72,19 @@ function FilterMenu({
   onChange: (next: string[]) => void
   open: boolean
   onOpen: (open: boolean) => void
+  /** "cf" marks a team or library field. */
+  tone?: 'cf' | undefined
+  /** Opens towards the left, for buttons near the right edge. */
+  end?: boolean | undefined
 }) {
   const [find, setFind] = useState('')
   const shown = options.filter((o) => o.label.toLowerCase().includes(find.trim().toLowerCase()))
   const toggle = (value: string) =>
     onChange(picked.includes(value) ? picked.filter((v) => v !== value) : [...picked, value])
   return (
-    <span className="mx-filter">
+    <span
+      className={`mx-filter${tone === 'cf' ? ' mx-filter-cf' : ''}${end ? ' mx-filter-end' : ''}`}
+    >
       <button
         type="button"
         className={picked.length > 0 ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'}
@@ -113,7 +123,7 @@ function FilterMenu({
                   />
                   <span className="mx-clip">{o.label}</span>
                 </span>
-                <span className="md-meta mx-tnum">{o.count}</span>
+                {o.count === undefined ? null : <span className="md-meta mx-tnum">{o.count}</span>}
               </label>
             ))}
             {shown.length === 0 ? <span className="mx-palette-empty">Nothing matches.</span> : null}
@@ -136,15 +146,22 @@ function FilterPanel({
   open,
   onOpen,
   children,
+  tone,
+  end,
 }: {
   label: string
   count: number
   open: boolean
   onOpen: (open: boolean) => void
   children: ReactNode
+  tone?: 'cf' | undefined
+  /** Opens towards the left, for buttons near the right edge. */
+  end?: boolean | undefined
 }) {
   return (
-    <span className="mx-filter">
+    <span
+      className={`mx-filter${tone === 'cf' ? ' mx-filter-cf' : ''}${end ? ' mx-filter-end' : ''}`}
+    >
       <button
         type="button"
         className={count > 0 ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'}
@@ -195,18 +212,20 @@ function DateRange({
   from,
   to,
   onChange,
+  type = 'date',
 }: {
   label: string
   from: string
   to: string
   onChange: (from: string, to: string) => void
+  type?: 'date' | 'number'
 }) {
   return (
     <div className="md-field">
       <span className="md-field-label">{label}</span>
       <span className="mx-date-range">
         <input
-          type="date"
+          type={type}
           className="md-input"
           aria-label={`${label}: from`}
           value={from}
@@ -214,7 +233,7 @@ function DateRange({
         />
         <span className="md-meta">to</span>
         <input
-          type="date"
+          type={type}
           className="md-input"
           aria-label={`${label}: to`}
           value={to}
@@ -225,9 +244,37 @@ function DateRange({
   )
 }
 
+/** A text box that filters when the person presses Enter or leaves it. */
+function TextFilter({
+  label,
+  value,
+  onApply,
+}: {
+  label: string
+  value: string
+  onApply: (value: string) => void
+}) {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  return (
+    <label className="md-field">
+      <span className="md-field-label">{label} contains</span>
+      <input
+        className="md-input"
+        value={text}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== value && onApply(text.trim())}
+        onKeyDown={(e) => e.key === 'Enter' && onApply(text.trim())}
+      />
+    </label>
+  )
+}
+
 const KEY_IN_TEXT = /[A-Za-z]{2,6}-\d+/g
 
-type MenuName = 'team' | 'owner' | 'priority' | 'project' | 'label' | 'due' | 'more' | null
+/** Which filter is open: a built-in one, `cf.<key>` for a field, or `cols`. */
+type MenuName = string | null
 
 export function ItemsPage({ query }: { query: string }) {
   const { teams, people, projects, refresh } = useAppData()
@@ -317,7 +364,7 @@ export function ItemsPage({ query }: { query: string }) {
   }
   /** Options nobody has are left out unless they are ticked. */
   const used = (options: Option[], picked: readonly string[]) =>
-    options.filter((o) => o.count > 0 || picked.includes(o.value))
+    options.filter((o) => (o.count ?? 0) > 0 || picked.includes(o.value))
   const teamOptions = teams.map((t) => withCount('team')(t.id, t.name))
   const ownerOptions = used(
     [
@@ -349,10 +396,70 @@ export function ItemsPage({ query }: { query: string }) {
     (filters.createdFrom ? 1 : 0) +
     (filters.createdTo ? 1 : 0)
   const active = activeFilterCount(filters)
-  const opener = (name: Exclude<MenuName, null>) => ({
+  const opener = (name: string) => ({
     open: menu === name,
     onOpen: (open: boolean) => setMenu(open ? name : null),
   })
+
+  const fields = data?.fields ?? []
+  const setCf = (key: string, values: string[]) => {
+    const cf = { ...filters.cf }
+    if (values.some(Boolean)) cf[key] = values
+    else delete cf[key]
+    go({ cf })
+  }
+  /** The filter control a field gets depends on its type. */
+  const fieldFilter = (field: ListField) => {
+    const picked = filters.cf[field.key] ?? []
+    const name = `cf.${field.key}`
+    const on = picked.some(Boolean) ? 1 : 0
+    if (field.type === 'pick_one' || field.type === 'pick_many' || field.type === 'person') {
+      const bag = data?.fieldFacets[field.key] ?? {}
+      const options: Option[] =
+        field.type === 'person'
+          ? people
+              .filter((p) => (bag[p.id] ?? 0) > 0 || picked.includes(p.id))
+              .map((p) => ({ value: p.id, label: p.name, count: bag[p.id] ?? 0 }))
+          : field.options.map((o) => ({ value: o, label: o, count: bag[o] ?? 0 }))
+      return (
+        <FilterMenu
+          key={field.key}
+          tone="cf"
+          label={field.label}
+          options={[...options, { value: FILTER_NONE, label: 'No value' }]}
+          picked={picked}
+          onChange={(values) => setCf(field.key, values)}
+          {...opener(name)}
+        />
+      )
+    }
+    if (field.type === 'number' || field.type === 'date') {
+      return (
+        <FilterPanel key={field.key} tone="cf" label={field.label} count={on} {...opener(name)}>
+          <DateRange
+            type={field.type}
+            label={`${field.label} between`}
+            from={picked[0] ?? ''}
+            to={picked[1] ?? ''}
+            onChange={(from, to) => setCf(field.key, [from, to])}
+          />
+        </FilterPanel>
+      )
+    }
+    return (
+      <FilterPanel key={field.key} tone="cf" label={field.label} count={on} {...opener(name)}>
+        <TextFilter
+          label={field.label}
+          value={picked[0] ?? ''}
+          onApply={(value) => {
+            setMenu(null)
+            setCf(field.key, [value])
+          }}
+        />
+      </FilterPanel>
+    )
+  }
+  const columns = filters.cols.flatMap((c) => fields.find((f) => `cf.${f.key}` === c) ?? [])
 
   const head = (key: ItemSort, label: string, numeric = false) => (
     <th
@@ -447,7 +554,7 @@ export function ItemsPage({ query }: { query: string }) {
           onChange={(label) => go({ label })}
           {...opener('label')}
         />
-        <FilterPanel label="Due" count={dueCount} {...opener('due')}>
+        <FilterPanel label="Due" count={dueCount} end {...opener('due')}>
           <Choice
             label="Due"
             value={filters.due}
@@ -466,7 +573,7 @@ export function ItemsPage({ query }: { query: string }) {
             onChange={(dueFrom, dueTo) => go({ dueFrom, dueTo })}
           />
         </FilterPanel>
-        <FilterPanel label="More" count={moreCount} {...opener('more')}>
+        <FilterPanel label="More" count={moreCount} end {...opener('more')}>
           <Choice
             label="Files"
             value={filters.files}
@@ -542,6 +649,21 @@ export function ItemsPage({ query }: { query: string }) {
         ) : null}
       </div>
 
+      {fields.length > 0 ? (
+        <div className="mx-filter-bar" aria-label="Field filters">
+          <span className="mx-cf-tag">Fields</span>
+          {fields.map(fieldFilter)}
+          <FilterMenu
+            label="Columns"
+            end
+            options={fields.map((f) => ({ value: `cf.${f.key}`, label: f.label }))}
+            picked={filters.cols}
+            onChange={(cols) => go({ cols, page: filters.page })}
+            {...opener('cols')}
+          />
+        </div>
+      ) : null}
+
       {data && data.missingIds.length > 0 ? (
         <Banner title={`${data.missingIds.length} not found.`}>
           <span className="mx-mono">{data.missingIds.join(', ')}</span>. Either the key is wrong or
@@ -580,6 +702,15 @@ export function ItemsPage({ query }: { query: string }) {
                   {head('priority', 'Priority')}
                   {head('due', 'Due', true)}
                   {head('updated', 'Updated', true)}
+                  {columns.map((f) => (
+                    <th
+                      key={f.key}
+                      scope="col"
+                      className={f.type === 'number' ? 'mx-num' : undefined}
+                    >
+                      <span className="mx-cf-col">{f.label}</span>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -617,6 +748,11 @@ export function ItemsPage({ query }: { query: string }) {
                         {shortDate(item.dueOn) || '—'}
                       </td>
                       <td className="mx-num md-meta">{shortDate(item.updatedAt.slice(0, 10))}</td>
+                      {columns.map((f) => (
+                        <td key={f.key} className={f.type === 'number' ? 'mx-num' : undefined}>
+                          <FieldValue field={f} value={item.fields[f.key]} people={people} />
+                        </td>
+                      ))}
                     </tr>
                   )
                 })}
@@ -723,7 +859,7 @@ export function ItemsPage({ query }: { query: string }) {
             Paste from an email, a sheet or a chat. Anything that looks like a key is picked out.
           </span>
           <textarea
-            className="md-input mx-paste"
+            className="md-textarea mx-paste"
             rows={6}
             value={pasted}
             placeholder="DATA-12, WEB-7&#10;OPS-3"

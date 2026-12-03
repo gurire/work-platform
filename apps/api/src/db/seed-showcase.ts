@@ -1012,6 +1012,20 @@ async function seedFields(db: Queryable): Promise<void> {
       ('ops-budget', 'OPS', 'budget_line', 'Budget line', 'pick_one', '["Events","Facilities","Travel"]', 12),
       ('eng-severity', 'ENG', 'severity', 'Severity', 'pick_one', '["Low","Medium","High","Critical"]', 10)
     ON CONFLICT DO NOTHING`)
+  // A spread of values, so the field filters and columns on the Items list have something to show.
+  // hashtext(id) scatters them; seq would not, because the sample items are dealt out in turn.
+  await db.query(`UPDATE work_items SET fields = fields || jsonb_build_object(
+        'budget_line', (ARRAY['Events','Facilities','Travel'])[1 + abs(hashtext(id)) % 3],
+        'attendees', 20 + (abs(hashtext(id || 'a')) % 9) * 15,
+        'venue', (ARRAY['Town Hall','Conference room B','Rooftop','Online'])[1 + abs(hashtext(id || 'v')) % 4])
+      WHERE team_id = 'OPS' AND abs(hashtext(id)) % 4 <> 0`)
+  await db.query(`UPDATE work_items SET fields = fields || jsonb_build_object(
+        'severity', (ARRAY['Low','Medium','High','Critical'])[1 + abs(hashtext(id)) % 4])
+      WHERE team_id = 'ENG' AND abs(hashtext(id)) % 3 <> 0`)
+  await db.query(`UPDATE work_items SET fields = fields || jsonb_build_object(
+        'frequency', (ARRAY['Monthly','Quarterly','Yearly'])[1 + abs(hashtext(id)) % 3],
+        'source', (ARRAY['Census of India','IMD','Agmarknet','UDISE+'])[1 + abs(hashtext(id || 's')) % 4])
+      WHERE team_id = 'DATA' AND abs(hashtext(id)) % 2 = 1`)
 }
 
 async function seedInbox(db: Queryable, ids: Map<string, string>, now: number): Promise<void> {

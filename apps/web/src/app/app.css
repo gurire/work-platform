@@ -1218,6 +1218,14 @@
 .mx-items-table td:nth-child(2) {
   min-width: 260px;
 }
+.mx-items-table td:not(:nth-child(2)),
+.mx-items-table th {
+  white-space: nowrap;
+}
+.mx-filter-end .mx-filter-pop {
+  left: auto;
+  right: 0;
+}
 .mx-key-hint {
   font-family: ui-monospace, monospace;
   font-size: 11px;
@@ -1236,4 +1244,88 @@
   width: 100%;
   box-sizing: border-box;
   font-family: ui-monospace, monospace;
+}
+
+/* Team and library fields wear their own colour */
+.mx-cf-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-round);
+  border: 1px solid var(--cf-edge);
+  background: var(--cf-bg);
+  color: var(--cf-fg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.mx-filter-cf .mx-filter-btn {
+  border-color: var(--cf-edge);
+}
+.mx-filter-cf .mx-filter-btn.mx-filter-on {
+  background: var(--cf-bg);
+  color: var(--cf-fg);
+}
+.mx-filter-cf .mx-filter-n {
+  background: var(--cf-fg);
+  color: var(--surface);
+}
+.mx-cf-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mx-cf-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-round);
+  border: 1px solid var(--cf-edge);
+  background: var(--cf-bg);
+  color: var(--cf-fg);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mx-cf-pick {
+  font-family: inherit;
+  cursor: pointer;
+}
+.mx-cf-pick[aria-pressed='false'] {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--border);
+}
+.mx-cf-link {
+  font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+.mx-cf-text {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.mx-cf-col {
+  color: var(--cf-fg);
+}
+.mx-props .mx-cf-label {
+  padding-left: 10px;
+  border-left: 2px solid var(--cf-edge);
+}
+.mx-cf-toggle {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mx-cf-head-row {
+  margin-top: 6px;
 }

@@ -45,6 +45,8 @@ describe('query string round trip', () => {
       due: 'overdue',
       stale: true,
       ids: ['DATA-1', 'WEB-12'],
+      cf: { budget_line: ['Events, large', 'Travel'], attendees: ['', '200'] },
+      cols: ['cf.venue'],
       sort: 'due',
       dir: 'asc',
       page: 3,
@@ -67,6 +69,7 @@ describe('query string round trip', () => {
   it('counts active filters, not sort or page', () => {
     expect(activeFilterCount(emptyItemFilters())).toBe(0)
     expect(activeFilterCount(f({ team: ['A'], stale: true, sort: 'due', page: 2 }))).toBe(2)
+    expect(activeFilterCount(f({ cf: { venue: ['hall'], x: [''] }, cols: ['cf.venue'] }))).toBe(1)
   })
 })
 
@@ -126,6 +129,39 @@ describe('applyItemFilters', () => {
     // The team options ignore the team filter but keep the stage filter.
     expect(got.facets.team).toEqual({ A: 1, B: 1 })
     expect(got.facets.owner).toEqual({ u1: 1 })
+  })
+
+  it('filters on field values by the field’s type, and counts pick options', () => {
+    const fielded = [
+      row('A-1', {
+        fields: { budget_line: 'Events', attendees: 120, venue: 'Town Hall', on: '2026-12-10' },
+      }),
+      row('A-2', { fields: { budget_line: 'Travel', attendees: 40, tags: ['x', 'y'] } }),
+      row('A-3', { fields: { attendees: 300, venue: 'Hall B', tags: ['y'] } }),
+    ]
+    const fieldTypes = {
+      budget_line: 'pick_one',
+      attendees: 'number',
+      venue: 'short_text',
+      on: 'date',
+      tags: 'pick_many',
+    } as const
+    const run = (cf: Record<string, string[]>) =>
+      applyItemFilters(fielded, f({ cf, sort: 'key', dir: 'asc' }), { ...ctx, fieldTypes })
+    expect(run({ budget_line: ['Events', 'none'] }).ids).toEqual(['a-1', 'a-3'])
+    expect(run({ attendees: ['100', ''] }).ids).toEqual(['a-1', 'a-3'])
+    expect(run({ attendees: ['', '100'] }).ids).toEqual(['a-2'])
+    expect(run({ venue: ['hall'] }).ids).toEqual(['a-1', 'a-3'])
+    expect(run({ on: ['2026-12-01', '2026-12-31'] }).ids).toEqual(['a-1'])
+    expect(run({ tags: ['x'] }).ids).toEqual(['a-2'])
+    // A filter on a field nobody defined matches nothing rather than everything.
+    expect(run({ made_up: ['1'] }).ids).toEqual([])
+    const got = run({ budget_line: ['Events'], attendees: ['100', ''] })
+    expect(got.ids).toEqual(['a-1'])
+    // Budget options ignore the budget filter but keep the attendees filter.
+    expect(got.fieldFacets['budget_line']).toEqual({ Events: 1 })
+    expect(got.fieldFacets['tags']).toEqual({})
+    expect(run({}).fieldFacets['tags']).toEqual({ x: 1, y: 2 })
   })
 
   it('reports pasted keys that match nothing', () => {

@@ -7,6 +7,7 @@ import {
   emptyCounts,
   PRIORITIES,
   STAGE_TYPES,
+  type FieldType,
   type PriorityName,
   type StageType,
   type TypeCounts,
@@ -51,6 +52,14 @@ export interface ItemFilters {
   stale: boolean
   /** Item keys pasted as a list. */
   ids: string[]
+  /**
+   * Team and library fields, by field key. Pick and person fields take any of the values; number
+   * and date fields take [from, to] with either end empty; text and link fields take one piece
+   * of text to look for.
+   */
+  cf: Record<string, string[]>
+  /** Extra columns to show, as `cf.<field key>`. Not a filter. */
+  cols: string[]
   sort: ItemSort
   dir: 'asc' | 'desc'
   page: number
@@ -75,6 +84,8 @@ export function emptyItemFilters(): ItemFilters {
     waiting: '',
     stale: false,
     ids: [],
+    cf: {},
+    cols: [],
     sort: 'created',
     dir: 'desc',
     page: 1,
@@ -83,6 +94,17 @@ export function emptyItemFilters(): ItemFilters {
 
 const LIST_KEYS = ['team', 'stage', 'owner', 'priority', 'project', 'label', 'ids'] as const
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const CF_PARAM = /^cf\.([a-z][a-z0-9_]{0,39})$/
+/** Field values may hold commas, so each one is escaped before they are joined with commas. */
+const cfJoin = (values: readonly string[]) => values.map(encodeURIComponent).join(',')
+const cfSplit = (value: unknown): string[] => {
+  if (typeof value !== 'string') return []
+  try {
+    return value.split(',').map(decodeURIComponent)
+  } catch {
+    return []
+  }
+}
 
 const list = (value: unknown): string[] =>
   typeof value === 'string'
@@ -107,6 +129,12 @@ export function parseItemFilters(query: string | Record<string, unknown>): ItemF
       ? Object.fromEntries(new URLSearchParams(query.replace(/^\?/, '')))
       : query
   const page = Number(raw['page'])
+  const cf: Record<string, string[]> = {}
+  for (const name of Object.keys(raw).sort()) {
+    const key = CF_PARAM.exec(name)?.[1]
+    const values = cfSplit(raw[name]).map((v) => v.trim().slice(0, 200))
+    if (key && values.some(Boolean)) cf[key] = values.slice(0, 50)
+  }
   return {
     q: typeof raw['q'] === 'string' ? raw['q'].trim().slice(0, 200) : '',
     team: list(raw['team']),
@@ -131,6 +159,10 @@ export function parseItemFilters(query: string | Record<string, unknown>): ItemF
     ids: list(raw['ids'])
       .map((k) => k.toUpperCase())
       .slice(0, MAX_FILTER_IDS),
+    cf,
+    cols: list(raw['cols'])
+      .filter((c) => CF_PARAM.test(c))
+      .slice(0, 12),
     sort: oneOf(raw['sort'], ITEM_SORTS, 'created'),
     dir: oneOf(raw['dir'], ['asc', 'desc'] as const, 'desc'),
     page: Number.isInteger(page) && page > 0 ? page : 1,
@@ -158,6 +190,11 @@ export function itemFiltersToQuery(filters: ItemFilters): string {
     if (filters[key]) out.set(key, filters[key])
   }
   if (filters.stale) out.set('stale', '1')
+  for (const key of Object.keys(filters.cf).sort()) {
+    const values = filters.cf[key] ?? []
+    if (values.some(Boolean)) out.set(`cf.${key}`, cfJoin(values))
+  }
+  if (filters.cols.length > 0) out.set('cols', filters.cols.join(','))
   if (filters.sort !== base.sort) out.set('sort', filters.sort)
   if (filters.dir !== base.dir) out.set('dir', filters.dir)
   if (filters.page > 1) out.set('page', String(filters.page))
@@ -169,8 +206,12 @@ export function activeFilterCount(filters: ItemFilters): number {
   const base = emptyItemFilters()
   let n = 0
   for (const key of Object.keys(base) as (keyof ItemFilters)[]) {
-    if (key === 'sort' || key === 'dir' || key === 'page') continue
+    if (key === 'sort' || key === 'dir' || key === 'page' || key === 'cols') continue
     const value = filters[key]
+    if (key === 'cf') {
+      n += Object.values(filters.cf).filter((v) => v.some(Boolean)).length
+      continue
+    }
     if (Array.isArray(value) ? value.length > 0 : value !== base[key]) n++
   }
   return n
@@ -194,6 +235,8 @@ export interface FilterRow {
   readonly files: number
   readonly waitingOn: string | null
   readonly confirmedAt: string | null
+  /** Field values by field key. */
+  readonly fields?: Readonly<Record<string, unknown>>
 }
 
 export interface FilterContext {
@@ -204,6 +247,8 @@ export interface FilterContext {
   readonly me: string
   /** Names for sorting by owner or team. */
   readonly nameOf?: (kind: 'owner' | 'team', id: string) => string
+  /** The type of each field that may be filtered on; a filter on any other key matches nothing. */
+  readonly fieldTypes?: Readonly<Record<string, FieldType>>
 }
 
 export type Facet = 'team' | 'owner' | 'priority' | 'project' | 'label'
@@ -216,6 +261,8 @@ export interface FilterResult {
   readonly strip: TypeCounts
   /** Matches per option of each filter, ignoring that filter's own choice. */
   readonly facets: Record<Facet, Record<string, number>>
+  /** The same counts for each pick and person field, by field key. */
+  readonly fieldFacets: Record<string, Record<string, number>>
   /** Pasted keys that match no item the reader can see. */
   readonly missingIds: string[]
 }
@@ -225,6 +272,48 @@ function addDays(isoDate: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
 }
+
+const isEmpty = (value: unknown) =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0)
+
+/** Does one field value pass one field filter? */
+export function fieldMatches(
+  type: FieldType | undefined,
+  value: unknown,
+  wanted: readonly string[],
+): boolean {
+  if (!wanted.some(Boolean)) return true
+  switch (type) {
+    case undefined:
+      return false
+    case 'pick_one':
+    case 'person':
+      return wanted.includes(isEmpty(value) ? FILTER_NONE : String(value))
+    case 'pick_many': {
+      const have = Array.isArray(value) ? value.map(String) : []
+      return wanted.some((w) => (w === FILTER_NONE ? have.length === 0 : have.includes(w)))
+    }
+    case 'number': {
+      if (typeof value !== 'number') return false
+      const [from = '', to = ''] = wanted
+      return (from === '' || value >= Number(from)) && (to === '' || value <= Number(to))
+    }
+    case 'date': {
+      if (typeof value !== 'string' || value === '') return false
+      const [from = '', to = ''] = wanted
+      return (from === '' || value >= from) && (to === '' || value <= to)
+    }
+    default:
+      return (
+        typeof value === 'string' && value.toLowerCase().includes((wanted[0] ?? '').toLowerCase())
+      )
+  }
+}
+
+const COUNTED_TYPES: readonly FieldType[] = ['pick_one', 'pick_many', 'person']
 
 const keyParts = (key: string): [string, number] => {
   const at = key.lastIndexOf('-')
@@ -243,7 +332,8 @@ export function applyItemFilters(
   const staleBefore = ctx.now - FRESH_DAYS * 86_400_000
   const open = (r: FilterRow) => r.stageType !== 'done'
 
-  const tests: Record<Facet | 'stage' | 'rest', (r: FilterRow) => boolean> = {
+  const types = ctx.fieldTypes ?? {}
+  const tests: Record<string, (r: FilterRow) => boolean> = {
     team: (r) => has(filters.team, r.teamId),
     owner: (r) => has(filters.owner, r.ownerId),
     priority: (r) => has(filters.priority, r.priority),
@@ -277,7 +367,15 @@ export function applyItemFilters(
       return true
     },
   }
-  const names = Object.keys(tests) as (keyof typeof tests)[]
+  // Each field filter is a test of its own, so its options are counted with the others applied.
+  for (const key of Object.keys(filters.cf)) {
+    const wanted = filters.cf[key] ?? []
+    tests[`cf.${key}`] = (r) => fieldMatches(types[key], r.fields?.[key], wanted)
+  }
+  const counted = Object.keys(types).filter((k) => COUNTED_TYPES.includes(types[k] as FieldType))
+  const fieldFacets: Record<string, Record<string, number>> = {}
+  for (const key of counted) fieldFacets[key] = {}
+  const names = Object.keys(tests)
   const strip = emptyCounts()
   const facets: Record<Facet, Record<string, number>> = {
     team: {},
@@ -291,16 +389,23 @@ export function applyItemFilters(
   }
   const matched: FilterRow[] = []
   for (const row of rows) {
-    const failed = names.filter((n) => !tests[n](row))
+    const failed = names.filter((n) => !tests[n]?.(row))
     if (failed.length === 0) matched.push(row)
     // A row counts towards a filter's options when that filter is the only one it fails.
-    const onlyFails = (n: keyof typeof tests) => failed.every((f) => f === n)
+    const onlyFails = (n: string) => failed.every((f) => f === n)
     if (onlyFails('stage')) strip[row.stageType] += 1
     if (onlyFails('team')) bump(facets.team, row.teamId)
     if (onlyFails('owner')) bump(facets.owner, row.ownerId ?? FILTER_NONE)
     if (onlyFails('priority')) bump(facets.priority, row.priority)
     if (onlyFails('project')) bump(facets.project, row.projectId ?? FILTER_NONE)
     if (onlyFails('label')) for (const l of row.labels) bump(facets.label, l)
+    for (const key of counted) {
+      if (!onlyFails(`cf.${key}`)) continue
+      const bag = fieldFacets[key] ?? {}
+      const value = row.fields?.[key]
+      if (Array.isArray(value)) for (const v of value) bump(bag, String(v))
+      else if (!isEmpty(value)) bump(bag, String(value))
+    }
   }
 
   const name = ctx.nameOf ?? ((_kind: 'owner' | 'team', id: string) => id)
@@ -342,6 +447,7 @@ export function applyItemFilters(
     total: matched.length,
     strip,
     facets,
+    fieldFacets,
     missingIds: filters.ids.filter((k) => !known.has(k)),
   }
 }
