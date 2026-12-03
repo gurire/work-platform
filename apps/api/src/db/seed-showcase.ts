@@ -8,7 +8,7 @@
  * pages are full. File bytes are written by writeSampleFiles once the file store exists.
  */
 import { deflateSync } from 'node:zlib'
-import { nextRunAfter, type ScheduleRule } from '@wm/shared'
+import { itemFiltersToQuery, nextRunAfter, parseItemFilters, type ScheduleRule } from '@wm/shared'
 import type { Queryable } from './db.js'
 import type { FileStore } from '../files.js'
 
@@ -485,6 +485,7 @@ export async function seedShowcase(db: Queryable, now = Date.now()): Promise<voi
   await seedFields(db)
   await seedCommitments(db, ids, now)
   await seedActivity(db, ids, now)
+  await seedLinksAndViews(db, ids)
   await seedInbox(db, ids, now)
 }
 
@@ -1027,6 +1028,35 @@ async function seedFields(db: Queryable): Promise<void> {
         'frequency', (ARRAY['Monthly','Quarterly','Yearly'])[1 + abs(hashtext(id)) % 3],
         'source', (ARRAY['Census of India','IMD','Agmarknet','UDISE+'])[1 + abs(hashtext(id || 's')) % 4])
       WHERE team_id = 'DATA' AND abs(hashtext(id)) % 2 = 1`)
+}
+
+/** Typed links between sample items, and two saved views of the Items list. */
+async function seedLinksAndViews(db: Queryable, ids: Map<string, string>): Promise<void> {
+  const links: readonly (readonly [string, string, string])[] = [
+    ['rate', 'relates_to', 'login'],
+    ['rain', 'split_into', 'village'],
+    ['deck', 'relates_to', 'rate'],
+  ]
+  for (const [from, kind, to] of links) {
+    const [a, b] = [ids.get(from), ids.get(to)]
+    if (!a || !b) continue
+    await db.query(
+      `INSERT INTO item_links (id, from_id, to_id, kind, created_by) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT DO NOTHING`,
+      [`show-link-${from}-${to}`, a, b, kind, ASHA],
+    )
+  }
+  const views: readonly (readonly [string, string, string, boolean])[] = [
+    ['show-view-overdue', 'Overdue, oldest first', 'due=overdue&sort=due&dir=asc', true],
+    ['show-view-flight', 'API and Web in flight', 'team=API,WEB&stage=doing,review', false],
+  ]
+  for (const [id, name, query, shared] of views) {
+    await db.query(
+      `INSERT INTO saved_views (id, owner_id, name, query, shared) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT DO NOTHING`,
+      [id, ASHA, name, itemFiltersToQuery(parseItemFilters(query)), shared],
+    )
+  }
 }
 
 /** A few recorded changes, so the Activity tab has more than stage moves to show. */

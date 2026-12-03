@@ -2,7 +2,14 @@
  * The Midnight app's calls to the API. Development sign-in uses the same saved user as the
  * old screens; with Cognito configured, calls carry the ID token.
  */
-import type { DoneOutcome, FieldType, PriorityName, StageType, TypeCounts } from '@wm/shared'
+import type {
+  DoneOutcome,
+  FieldType,
+  LinkKind,
+  PriorityName,
+  StageType,
+  TypeCounts,
+} from '@wm/shared'
 import { authConfig, idToken, startSignIn } from '../auth/auth'
 
 export interface CoreStage {
@@ -130,6 +137,11 @@ const MESSAGES: Record<string, string> = {
   too_many_stages: 'a team can have at most 30 stages',
   field_exists: 'a field with that name already exists',
   unknown_field: 'this team does not have that field switched on',
+  link_exists: 'these two items are already linked that way',
+  link_to_self: 'an item cannot be linked to itself',
+  unknown_item: 'no item with that key (or it is in a team you cannot see)',
+  too_many_links: 'an item can have at most 50 links',
+  too_many_views: 'you can save at most 50 views',
   bad_field_value: 'that value does not fit the field',
   options_required: 'add at least one option',
   not_allowed: 'that move is not allowed from this stage',
@@ -699,6 +711,23 @@ export const fieldsApi = {
 export const listApi = {
   /** `query` is a filter query string as built by itemFiltersToQuery. */
   items: (query: string) => request<ItemList>(`/core/items${query ? `?${query}` : ''}`),
+  /** Downloads the whole view as a CSV file; resolves with how many items matched. */
+  exportCsv: async (query: string): Promise<{ total: number }> => {
+    const identity: Record<string, string> = auth
+      ? { authorization: `Bearer ${(await idToken(auth)) ?? ''}` }
+      : { 'x-dev-user': devUser() }
+    const res = await fetch(`/api/core/items-export${query ? `?${query}` : ''}`, {
+      headers: identity,
+    })
+    if (!res.ok) throw new Error('the view could not be exported')
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `work-platform-view-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    return { total: Number(res.headers.get('x-total-count') ?? 0) }
+  },
 }
 
 export interface ActivityEntry {
@@ -721,4 +750,58 @@ export const activityApi = {
     request<{ entries: ActivityEntry[]; total: number; milestones: Record<string, string> }>(
       `/core/items/${enc(itemId)}/activity`,
     ),
+}
+
+export interface ItemLink {
+  id: string
+  kind: LinkKind
+  direction: 'out' | 'in'
+  /** The link as it reads from this item: "Split into", "Split from"… */
+  label: string
+  item: { id: string; key: string; title: string; teamId: string; stageType: StageType }
+}
+
+export const linksApi = {
+  list: (itemId: string) =>
+    request<{ links: ItemLink[]; hidden: number; canEdit: boolean }>(
+      `/core/items/${enc(itemId)}/links`,
+    ),
+  add: (itemId: string, kind: LinkKind, to: string) =>
+    request<{ id: string }>(`/core/items/${enc(itemId)}/links`, json('POST', { kind, to })),
+  remove: (linkId: string) => request<unknown>(`/core/links/${enc(linkId)}`, { method: 'DELETE' }),
+}
+
+export interface SavedView {
+  id: string
+  name: string
+  query: string
+  shared: boolean
+  ownerId: string
+  mine: boolean
+}
+
+export const savedViewsApi = {
+  list: () => request<{ views: SavedView[] }>('/core/saved-views').then((b) => b.views),
+  save: (name: string, query: string, shared: boolean) =>
+    request<{ id: string }>('/core/saved-views', json('POST', { name, query, shared })),
+  remove: (id: string) => request<unknown>(`/core/saved-views/${enc(id)}`, { method: 'DELETE' }),
+}
+
+export interface BulkResult {
+  changed: number
+  unchanged: number
+  skipped: { id: string; key: string | null; reason: string }[]
+}
+
+export const bulkApi = {
+  apply: (
+    ids: string[],
+    set: {
+      assigneeId?: string | null
+      priority?: number
+      dueOn?: string | null
+      addLabels?: string[]
+      removeLabels?: string[]
+    },
+  ) => request<BulkResult>('/core/items/bulk', json('POST', { ids, set })),
 }

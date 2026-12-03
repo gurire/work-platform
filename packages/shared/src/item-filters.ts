@@ -27,6 +27,27 @@ export const ITEM_SORTS = [
 export type ItemSort = (typeof ITEM_SORTS)[number]
 
 export const ITEMS_PAGE_SIZE = 50
+/** Columns of the Items list that can be shown or hidden. Key and title are always there. */
+export const LIST_COLUMNS = [
+  'team',
+  'stage',
+  'owner',
+  'priority',
+  'due',
+  'updated',
+  'project',
+  'labels',
+  'estimate',
+] as const
+export type ListColumn = (typeof LIST_COLUMNS)[number]
+export const DEFAULT_LIST_COLUMNS: readonly string[] = [
+  'team',
+  'stage',
+  'owner',
+  'priority',
+  'due',
+  'updated',
+]
 /** In the owner and project filters, this value means "has none". */
 export const FILTER_NONE = 'none'
 /** A pasted list of keys is cut to this many. */
@@ -58,8 +79,13 @@ export interface ItemFilters {
    * of text to look for.
    */
   cf: Record<string, string[]>
-  /** Extra columns to show, as `cf.<field key>`. Not a filter. */
+  /**
+   * The columns shown after key and title, in order: built-in names or `cf.<field key>`.
+   * Empty means the default set. Not a filter.
+   */
   cols: string[]
+  /** Tighter rows. Not a filter. */
+  dense: boolean
   sort: ItemSort
   dir: 'asc' | 'desc'
   page: number
@@ -86,6 +112,7 @@ export function emptyItemFilters(): ItemFilters {
     ids: [],
     cf: {},
     cols: [],
+    dense: false,
     sort: 'created',
     dir: 'desc',
     page: 1,
@@ -161,8 +188,9 @@ export function parseItemFilters(query: string | Record<string, unknown>): ItemF
       .slice(0, MAX_FILTER_IDS),
     cf,
     cols: list(raw['cols'])
-      .filter((c) => CF_PARAM.test(c))
-      .slice(0, 12),
+      .filter((c) => (LIST_COLUMNS as readonly string[]).includes(c) || CF_PARAM.test(c))
+      .slice(0, 20),
+    dense: raw['dense'] === '1',
     sort: oneOf(raw['sort'], ITEM_SORTS, 'created'),
     dir: oneOf(raw['dir'], ['asc', 'desc'] as const, 'desc'),
     page: Number.isInteger(page) && page > 0 ? page : 1,
@@ -195,10 +223,16 @@ export function itemFiltersToQuery(filters: ItemFilters): string {
     if (values.some(Boolean)) out.set(`cf.${key}`, cfJoin(values))
   }
   if (filters.cols.length > 0) out.set('cols', filters.cols.join(','))
+  if (filters.dense) out.set('dense', '1')
   if (filters.sort !== base.sort) out.set('sort', filters.sort)
   if (filters.dir !== base.dir) out.set('dir', filters.dir)
   if (filters.page > 1) out.set('page', String(filters.page))
   return out.toString()
+}
+
+/** The columns to show after key and title. */
+export function columnsOf(filters: Pick<ItemFilters, 'cols'>): readonly string[] {
+  return filters.cols.length > 0 ? filters.cols : DEFAULT_LIST_COLUMNS
 }
 
 /** How many filters are on (sort and page are not filters). */
@@ -206,7 +240,8 @@ export function activeFilterCount(filters: ItemFilters): number {
   const base = emptyItemFilters()
   let n = 0
   for (const key of Object.keys(base) as (keyof ItemFilters)[]) {
-    if (key === 'sort' || key === 'dir' || key === 'page' || key === 'cols') continue
+    if (key === 'sort' || key === 'dir' || key === 'page' || key === 'cols' || key === 'dense')
+      continue
     const value = filters[key]
     if (key === 'cf') {
       n += Object.values(filters.cf).filter((v) => v.some(Boolean)).length

@@ -54,9 +54,40 @@ and shared as a link.
     are never mistaken for built-in properties. Links are shortened in the middle, keeping the
     site and the end of the path; the full address is the tooltip.
 
+## Activity and pictures
+
+16. **Activity** follows data model rule 30: creation, every stage move and every change, newest
+    first, each change with the value before (struck through) and after. Long text is cut to 300
+    characters in the log. A save that changes nothing writes nothing.
+17. **Pictures among an item's files get a preview** (PNG, JPEG, GIF, WebP up to 8 MB) and open
+    in a full-size viewer that steps through them. Every file is still served as a download,
+    never as a page.
+
+## Links, views and bulk changes
+
+18. **Typed links.** An item can be linked to another as relates to, duplicate of, split into or
+    merged into. A link is stored once; the other item shows it read backwards ("split from").
+    "Relates to" is the same both ways, so one link is enough. To add a link a person must be
+    able to edit the item and see the other one; either end's editors may remove it. Links to
+    items in teams the reader cannot see are counted, never described. At most 50 per item.
+19. **Saved views.** A person can save the current filters, sort and columns under a name (at
+    most 50), and may share a view with everyone. Sharing shares the filters, not the items:
+    each reader sees only what they are allowed to see. Only the owner (or an org admin) can
+    delete a view.
+20. **Bulk changes.** Up to 200 ticked items can get the same owner, priority, due date or label
+    in one go. Each item is checked on its own: items the person may not change are left alone
+    and named in the result. Every change is recorded as activity. Stages are not changed in
+    bulk, because each team has its own stages and rules.
+21. **Export this view** downloads every matching item (up to 5,000) as CSV in the list's order,
+    with the built-in properties and the field columns on screen. Cells that look like formulas
+    are defused. The export is written to the audit log.
+22. **Columns and density.** Key and title are always shown; the other columns can be switched
+    on and off, and rows can be made compact. Both are in the address and saved with a view.
+
 ## Open questions
 
 - Sub-items appear in the list as rows of their own. Should there be a "top-level only" filter?
 - Rule 14 merges fields by key. Should team fields with the same name stay separate instead?
+- Should a link be allowed to say “blocks”? Today “waiting on” covers people, not items.
 - Should the last-used filters be remembered per person, or does the list always open clean?
   (Saved views, planned next, may make this unnecessary.)

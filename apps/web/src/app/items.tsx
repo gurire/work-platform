@@ -2,10 +2,15 @@
  * All items (specs/items-list.md, DRAFT): one list across every team, with the filters, the
  * sort and the page held in the address so a view can be bookmarked or pasted to a colleague.
  */
-import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Download, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   activeFilterCount,
+  columnsOf,
+  DEFAULT_LIST_COLUMNS,
+  LIST_COLUMNS,
+  VIEW_EXPORT_ROWS,
+  type ListColumn,
   emptyItemFilters,
   FILTER_NONE,
   itemFiltersToQuery,
@@ -23,11 +28,13 @@ import {
   Dialog,
   EmptyState,
   IconButton,
+  Label,
   PriorityTag,
   SplitBar,
   StatusTag,
 } from '../design/components'
-import { listApi, type ListField } from './core-api'
+import { listApi, type CoreItem, type CoreTeam, type ListField } from './core-api'
+import { BulkBar, ViewsMenu } from './list-tools'
 import { FieldValue } from './fields'
 import { nameOf, useAppData, useLoad } from './data'
 import { hrefFor } from './routes'
@@ -65,6 +72,7 @@ function FilterMenu({
   onOpen,
   tone,
   end,
+  resetLabel,
 }: {
   label: string
   options: Option[]
@@ -74,6 +82,8 @@ function FilterMenu({
   onOpen: (open: boolean) => void
   /** "cf" marks a team or library field. */
   tone?: 'cf' | undefined
+  /** Wording of the reset row, and no count on the button: for menus that are not filters. */
+  resetLabel?: string | undefined
   /** Opens towards the left, for buttons near the right edge. */
   end?: boolean | undefined
 }) {
@@ -87,7 +97,9 @@ function FilterMenu({
     >
       <button
         type="button"
-        className={picked.length > 0 ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'}
+        className={
+          picked.length > 0 && !resetLabel ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'
+        }
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => {
@@ -96,7 +108,9 @@ function FilterMenu({
         }}
       >
         {label}
-        {picked.length > 0 ? <span className="mx-filter-n">{picked.length}</span> : null}
+        {picked.length > 0 && !resetLabel ? (
+          <span className="mx-filter-n">{picked.length}</span>
+        ) : null}
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open ? (
@@ -104,8 +118,8 @@ function FilterMenu({
           {options.length > 7 ? (
             <input
               className="md-input mx-filter-find"
-              placeholder={`Search ${label.toLowerCase()}s…`}
-              aria-label={`Search ${label.toLowerCase()}s`}
+              placeholder="Search…"
+              aria-label={`Search ${label.toLowerCase()}`}
               value={find}
               autoFocus
               onChange={(e) => setFind(e.target.value)}
@@ -130,7 +144,7 @@ function FilterMenu({
           </div>
           {picked.length > 0 ? (
             <button type="button" className="md-menu-item" onClick={() => onChange([])}>
-              Clear {label.toLowerCase()}
+              {resetLabel ?? `Clear ${label.toLowerCase()}`}
             </button>
           ) : null}
         </div>
@@ -286,6 +300,9 @@ export function ItemsPage({ query }: { query: string }) {
   const [search, setSearch] = useState(filters.q)
   const [pasting, setPasting] = useState(false)
   const [pasted, setPasted] = useState('')
+  /** Items ticked for a bulk change. */
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [note, setNote] = useState<string | null>(null)
   /** After a page turn made with j or k, which end of the new page to land on. */
   const landOn = useRef<'first' | 'last' | null>(null)
 
@@ -293,6 +310,12 @@ export function ItemsPage({ query }: { query: string }) {
     const next = { ...filters, page: 1, ...patch }
     window.location.hash = hrefFor({ page: 'items', query: itemFiltersToQuery(next) })
   }
+
+  // A different view starts with nothing ticked.
+  useEffect(() => {
+    setChecked(new Set())
+    setNote(null)
+  }, [canonical])
 
   // The search box follows the address (back button, a pasted link) and writes to it after a pause.
   useEffect(() => setSearch(filters.q), [filters.q])
@@ -459,10 +482,111 @@ export function ItemsPage({ query }: { query: string }) {
       </FilterPanel>
     )
   }
-  const columns = filters.cols.flatMap((c) => fields.find((f) => `cf.${f.key}` === c) ?? [])
+  const shown = columnsOf(filters)
+  const BUILT_IN: Record<
+    ListColumn,
+    {
+      label: string
+      sort?: ItemSort
+      numeric?: boolean
+      cell: (item: CoreItem, team: CoreTeam | undefined) => ReactNode
+    }
+  > = {
+    team: { label: 'Team', sort: 'team', cell: (item, team) => team?.name ?? item.teamId },
+    stage: {
+      label: 'Stage',
+      cell: (item, team) => (
+        <StatusTag
+          type={item.stageType}
+          name={team?.stages.find((s) => s.key === item.stageKey)?.name}
+        />
+      ),
+    },
+    owner: {
+      label: 'Owner',
+      sort: 'owner',
+      cell: (item) => nameOf(people, item.assigneeId) ?? '—',
+    },
+    priority: {
+      label: 'Priority',
+      sort: 'priority',
+      cell: (item) => (item.priority === 'none' ? '—' : <PriorityTag priority={item.priority} />),
+    },
+    due: {
+      label: 'Due',
+      sort: 'due',
+      numeric: true,
+      cell: (item) => (
+        <span className={isOverdue(item) ? 'md-field-error' : undefined}>
+          {shortDate(item.dueOn) || '—'}
+        </span>
+      ),
+    },
+    updated: {
+      label: 'Updated',
+      sort: 'updated',
+      numeric: true,
+      cell: (item) => <span className="md-meta">{shortDate(item.updatedAt.slice(0, 10))}</span>,
+    },
+    project: {
+      label: 'Project',
+      cell: (item) => projects.find((p) => p.id === item.projectId)?.name ?? '—',
+    },
+    labels: {
+      label: 'Labels',
+      cell: (item) =>
+        item.labels.length > 0 ? (
+          <span className="mx-cf-chips">
+            {item.labels.map((l) => (
+              <Label key={l}>{l}</Label>
+            ))}
+          </span>
+        ) : (
+          '—'
+        ),
+    },
+    estimate: {
+      label: 'Estimate',
+      numeric: true,
+      cell: (item) => <span className="mx-tnum">{item.estimate ?? '—'}</span>,
+    },
+  }
+  const columnOptions: Option[] = [
+    ...LIST_COLUMNS.map((c) => ({ value: c as string, label: BUILT_IN[c].label })),
+    ...fields.map((f) => ({ value: `cf.${f.key}`, label: f.label })),
+  ]
+  /** Columns keep the menu's order; the default set is left out of the address. */
+  const setColumns = (picked: string[]) => {
+    const ordered = columnOptions.map((o) => o.value).filter((v) => picked.includes(v))
+    const isDefault = ordered.join() === DEFAULT_LIST_COLUMNS.join()
+    go({ cols: isDefault ? [] : ordered, page: filters.page })
+  }
+  const fieldOf = (col: string) => fields.find((f) => `cf.${f.key}` === col)
+  const pageIds = items.map((i) => i.id)
+  const allChecked = pageIds.length > 0 && pageIds.every((id) => checked.has(id))
+  const toggleChecked = (id: string) =>
+    setChecked((old) => {
+      const next = new Set(old)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  const exportCsv = async () => {
+    setNote(null)
+    try {
+      const { total } = await listApi.exportCsv(canonical)
+      setNote(
+        total > VIEW_EXPORT_ROWS
+          ? `The file holds the first ${VIEW_EXPORT_ROWS} of ${total} items. Narrow the filters to get the rest.`
+          : `Downloaded ${total} ${total === 1 ? 'item' : 'items'} as a CSV file.`,
+      )
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   const head = (key: ItemSort, label: string, numeric = false) => (
     <th
+      key={key}
       scope="col"
       className={numeric ? 'mx-num' : undefined}
       aria-sort={
@@ -653,16 +777,47 @@ export function ItemsPage({ query }: { query: string }) {
         <div className="mx-filter-bar" aria-label="Field filters">
           <span className="mx-cf-tag">Fields</span>
           {fields.map(fieldFilter)}
+        </div>
+      ) : null}
+
+      <div className="mx-toolbar">
+        <span className="md-meta mx-tnum">
+          {data && data.total > 0
+            ? `${(data.page - 1) * data.pageSize + 1} to ${Math.min(data.page * data.pageSize, data.total)} of ${data.total}`
+            : ''}
+        </span>
+        <span className="mx-row">
+          <ViewsMenu query={canonical} {...opener('views')} />
           <FilterMenu
             label="Columns"
             end
-            options={fields.map((f) => ({ value: `cf.${f.key}`, label: f.label }))}
-            picked={filters.cols}
-            onChange={(cols) => go({ cols, page: filters.page })}
+            options={columnOptions}
+            resetLabel="Back to the usual columns"
+            picked={[...shown]}
+            onChange={setColumns}
             {...opener('cols')}
           />
-        </div>
-      ) : null}
+          <button
+            type="button"
+            className={filters.dense ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'}
+            aria-pressed={filters.dense}
+            onClick={() => go({ dense: !filters.dense, page: filters.page })}
+          >
+            Compact
+          </button>
+          <button
+            type="button"
+            className="mx-filter-btn"
+            disabled={!data || data.total === 0}
+            onClick={() => void exportCsv()}
+          >
+            <Download size={14} aria-hidden="true" />
+            Export CSV
+          </button>
+        </span>
+      </div>
+
+      {note ? <Banner title="Done.">{note}</Banner> : null}
 
       {data && data.missingIds.length > 0 ? (
         <Banner title={`${data.missingIds.length} not found.`}>
@@ -691,26 +846,55 @@ export function ItemsPage({ query }: { query: string }) {
       ) : (
         <>
           <div className="mx-table-wrap">
-            <table className="mx-table mx-items-table">
+            <table className={`mx-table mx-items-table${filters.dense ? ' mx-table-dense' : ''}`}>
               <thead>
                 <tr>
+                  <th scope="col" className="mx-check-col">
+                    <input
+                      type="checkbox"
+                      className="md-check"
+                      aria-label="Select every item on this page"
+                      checked={allChecked}
+                      onChange={() =>
+                        setChecked((old) => {
+                          const next = new Set(old)
+                          for (const id of pageIds) {
+                            if (allChecked) next.delete(id)
+                            else next.add(id)
+                          }
+                          return next
+                        })
+                      }
+                    />
+                  </th>
                   {head('key', 'Key')}
                   {head('title', 'Title')}
-                  {head('team', 'Team')}
-                  <th scope="col">Stage</th>
-                  {head('owner', 'Owner')}
-                  {head('priority', 'Priority')}
-                  {head('due', 'Due', true)}
-                  {head('updated', 'Updated', true)}
-                  {columns.map((f) => (
-                    <th
-                      key={f.key}
-                      scope="col"
-                      className={f.type === 'number' ? 'mx-num' : undefined}
-                    >
-                      <span className="mx-cf-col">{f.label}</span>
-                    </th>
-                  ))}
+                  {shown.map((col) => {
+                    const builtIn = BUILT_IN[col as ListColumn]
+                    if (builtIn) {
+                      return builtIn.sort ? (
+                        head(builtIn.sort, builtIn.label, builtIn.numeric)
+                      ) : (
+                        <th
+                          key={col}
+                          scope="col"
+                          className={builtIn.numeric ? 'mx-num' : undefined}
+                        >
+                          {builtIn.label}
+                        </th>
+                      )
+                    }
+                    const f = fieldOf(col)
+                    return f ? (
+                      <th
+                        key={col}
+                        scope="col"
+                        className={f.type === 'number' ? 'mx-num' : undefined}
+                      >
+                        <span className="mx-cf-col">{f.label}</span>
+                      </th>
+                    ) : null
+                  })}
                 </tr>
               </thead>
               <tbody>
@@ -723,6 +907,15 @@ export function ItemsPage({ query }: { query: string }) {
                       onClick={() => setSelected(item.id)}
                       className={selected === item.id ? 'mx-row-selected' : undefined}
                     >
+                      <td className="mx-check-col" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          className="md-check"
+                          aria-label={`Select ${item.key}`}
+                          checked={checked.has(item.id)}
+                          onChange={() => toggleChecked(item.id)}
+                        />
+                      </td>
                       <td className="mx-mono md-meta">{item.key}</td>
                       <td>
                         <button
@@ -733,26 +926,22 @@ export function ItemsPage({ query }: { query: string }) {
                           {item.title}
                         </button>
                       </td>
-                      <td>{team?.name ?? item.teamId}</td>
-                      <td>
-                        <StatusTag
-                          type={item.stageType}
-                          name={team?.stages.find((s) => s.key === item.stageKey)?.name}
-                        />
-                      </td>
-                      <td>{nameOf(people, item.assigneeId) ?? '—'}</td>
-                      <td>
-                        {item.priority === 'none' ? '—' : <PriorityTag priority={item.priority} />}
-                      </td>
-                      <td className={isOverdue(item) ? 'mx-num md-field-error' : 'mx-num'}>
-                        {shortDate(item.dueOn) || '—'}
-                      </td>
-                      <td className="mx-num md-meta">{shortDate(item.updatedAt.slice(0, 10))}</td>
-                      {columns.map((f) => (
-                        <td key={f.key} className={f.type === 'number' ? 'mx-num' : undefined}>
-                          <FieldValue field={f} value={item.fields[f.key]} people={people} />
-                        </td>
-                      ))}
+                      {shown.map((col) => {
+                        const builtIn = BUILT_IN[col as ListColumn]
+                        if (builtIn) {
+                          return (
+                            <td key={col} className={builtIn.numeric ? 'mx-num' : undefined}>
+                              {builtIn.cell(item, team)}
+                            </td>
+                          )
+                        }
+                        const f = fieldOf(col)
+                        return f ? (
+                          <td key={col} className={f.type === 'number' ? 'mx-num' : undefined}>
+                            <FieldValue field={f} value={item.fields[f.key]} people={people} />
+                          </td>
+                        ) : null
+                      })}
                     </tr>
                   )
                 })}
@@ -789,6 +978,19 @@ export function ItemsPage({ query }: { query: string }) {
           </div>
         </>
       )}
+
+      {checked.size > 0 ? (
+        <BulkBar
+          ids={[...checked]}
+          onClear={() => setChecked(new Set())}
+          onDone={(summary) => {
+            setNote(summary)
+            setChecked(new Set())
+            loaded.reload()
+            refresh()
+          }}
+        />
+      ) : null}
 
       {selected ? (
         <aside className="mx-panel" aria-label="Item details">

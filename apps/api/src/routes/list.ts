@@ -5,17 +5,22 @@
 import type { FastifyInstance } from 'fastify'
 import {
   applyItemFilters,
+  itemFiltersToQuery,
+  VIEW_EXPORT_ROWS,
   decide,
   ITEMS_PAGE_SIZE,
   parseItemFilters,
   priorityName,
   type FilterRow,
+  type ItemFilters,
+  type UserPrincipal,
   type StageType,
 } from '@wm/shared'
 import type { Db } from '../db/db.js'
 import { resolvePrincipal } from '../principal.js'
 import { ITEM_SELECT, toCoreItem, type CoreItemRow } from './core.js'
-import { iso } from './items.js'
+import { audit, iso } from './items.js'
+import { csvCell } from './export.js'
 import { enabledFields } from './item-fields.js'
 
 interface LightRow {
@@ -48,10 +53,8 @@ export function registerListRoutes(
   app: FastifyInstance,
   { db, devAuth }: { db: Db; devAuth: boolean },
 ): void {
-  app.get<{ Querystring: Record<string, string> }>('/core/items', async (request, reply) => {
-    const principal = await resolvePrincipal(db, request, devAuth)
-    if (!principal) return reply.code(401).send({ error: 'unauthenticated' })
-    const filters = parseItemFilters(request.query)
+  /** Everything the reader can see that matches, in order, with the counts. */
+  async function find(principal: UserPrincipal, filters: ItemFilters) {
     const teams = (
       await db.query<{ id: string; name: string; is_private: boolean }>(
         'SELECT id, name, is_private FROM teams',
@@ -125,7 +128,14 @@ export function registerListRoutes(
       fieldTypes: Object.fromEntries(fields.map((f) => [f.key, f.type])),
       nameOf: (kind, id) => (kind === 'team' ? teamName.get(id) : people.get(id)) ?? id,
     })
+    return { result, fields, teams }
+  }
 
+  app.get<{ Querystring: Record<string, string> }>('/core/items', async (request, reply) => {
+    const principal = await resolvePrincipal(db, request, devAuth)
+    if (!principal) return reply.code(401).send({ error: 'unauthenticated' })
+    const filters = parseItemFilters(request.query)
+    const { result, fields } = await find(principal, filters)
     const pages = Math.max(1, Math.ceil(result.total / ITEMS_PAGE_SIZE))
     const page = Math.min(filters.page, pages)
     const pageIds = result.ids.slice((page - 1) * ITEMS_PAGE_SIZE, page * ITEMS_PAGE_SIZE)
@@ -145,5 +155,85 @@ export function registerListRoutes(
       fieldFacets: result.fieldFacets,
       missingIds: result.missingIds,
     }
+  })
+
+  /** "Export this view": every matching item as CSV, in the list's order. */
+  app.get<{ Querystring: Record<string, string> }>('/core/items-export', async (request, reply) => {
+    const principal = await resolvePrincipal(db, request, devAuth)
+    if (!principal) return reply.code(401).send({ error: 'unauthenticated' })
+    const filters = parseItemFilters(request.query)
+    const { result, fields, teams } = await find(principal, filters)
+    const ids = result.ids.slice(0, VIEW_EXPORT_ROWS)
+    const rows = ids.length
+      ? await db.query<CoreItemRow>(`${ITEM_SELECT} WHERE w.id = ANY($1)`, [ids])
+      : []
+    const byId = new Map(rows.map((r) => [r.id, toCoreItem(r)]))
+    const names = async (sql: string) =>
+      new Map((await db.query<{ id: string; name: string }>(sql)).map((r) => [r.id, r.name]))
+    const users = await names('SELECT id, name FROM users')
+    const projects = await names('SELECT id, name FROM projects')
+    const stages = await names("SELECT team_id || '/' || key AS id, name FROM stages")
+    const teamName = new Map(teams.map((t) => [t.id, t.name]))
+    // The field columns on screen come along; the built-in ones are always all there.
+    const extra = fields.filter((f) => filters.cols.includes(`cf.${f.key}`))
+    const head = [
+      'Key',
+      'Title',
+      'Team',
+      'Stage',
+      'Status type',
+      'Owner',
+      'Priority',
+      'Due',
+      'Estimate',
+      'Labels',
+      'Project',
+      'Next step',
+      'Updated',
+      ...extra.map((f) => f.label),
+    ]
+    const lines = [head.map(csvCell).join(',')]
+    for (const id of ids) {
+      const item = byId.get(id)
+      if (!item) continue
+      lines.push(
+        [
+          item.key,
+          item.title,
+          teamName.get(item.teamId) ?? item.teamId,
+          stages.get(`${item.teamId}/${item.stageKey}`) ?? item.stageKey,
+          item.stageType,
+          item.assigneeId ? (users.get(item.assigneeId) ?? item.assigneeId) : '',
+          item.priority === 'none' ? '' : item.priority,
+          item.dueOn ?? '',
+          item.estimate ?? '',
+          item.labels.join('; '),
+          item.projectId ? (projects.get(item.projectId) ?? '') : '',
+          item.nextStep ?? '',
+          item.updatedAt,
+          ...extra.map((f) => {
+            const value = item.fields[f.key]
+            if (f.type === 'person' && typeof value === 'string') return users.get(value) ?? value
+            return Array.isArray(value) ? value.join('; ') : (value ?? '')
+          }),
+        ]
+          .map(csvCell)
+          .join(','),
+      )
+    }
+    await audit(db, principal, 'item.export', null, null, {
+      format: 'csv',
+      scope: 'view',
+      query: itemFiltersToQuery(filters),
+      rows: lines.length - 1,
+    })
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header(
+        'content-disposition',
+        `attachment; filename="work-platform-view-${new Date().toISOString().slice(0, 10)}.csv"`,
+      )
+      .header('x-total-count', String(result.total))
+      .send(`\uFEFF${lines.join('\r\n')}`)
   })
 }

@@ -30,9 +30,12 @@ const TABLES = [
   'intake_forms',
   'requests',
   'decisions',
+  'item_events',
+  'item_links',
+  'saved_views',
 ] as const
 
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   const text =
     value === null || value === undefined
       ? ''

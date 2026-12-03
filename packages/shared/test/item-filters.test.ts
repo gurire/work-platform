@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   activeFilterCount,
   applyItemFilters,
+  columnsOf,
   emptyItemFilters,
   itemFiltersToQuery,
   parseItemFilters,
@@ -46,7 +47,8 @@ describe('query string round trip', () => {
       stale: true,
       ids: ['DATA-1', 'WEB-12'],
       cf: { budget_line: ['Events, large', 'Travel'], attendees: ['', '200'] },
-      cols: ['cf.venue'],
+      cols: ['team', 'cf.venue', 'due'],
+      dense: true,
       sort: 'due',
       dir: 'asc',
       page: 3,
@@ -69,7 +71,12 @@ describe('query string round trip', () => {
   it('counts active filters, not sort or page', () => {
     expect(activeFilterCount(emptyItemFilters())).toBe(0)
     expect(activeFilterCount(f({ team: ['A'], stale: true, sort: 'due', page: 2 }))).toBe(2)
-    expect(activeFilterCount(f({ cf: { venue: ['hall'], x: [''] }, cols: ['cf.venue'] }))).toBe(1)
+    expect(
+      activeFilterCount(f({ cf: { venue: ['hall'], x: [''] }, cols: ['cf.venue'], dense: true })),
+    ).toBe(1)
+    expect(parseItemFilters('cols=team,nonsense,cf.venue').cols).toEqual(['team', 'cf.venue'])
+    expect(columnsOf(emptyItemFilters())).toContain('stage')
+    expect(columnsOf(f({ cols: ['due'] }))).toEqual(['due'])
   })
 })
 

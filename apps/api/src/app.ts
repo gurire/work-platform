@@ -20,6 +20,8 @@ import { registerBriefRoutes } from './routes/brief.js'
 import { registerListRoutes } from './routes/list.js'
 import { registerItemFieldRoutes } from './routes/item-fields.js'
 import { registerActivityRoutes } from './routes/activity.js'
+import { registerLinkRoutes } from './routes/links.js'
+import { registerBulkRoutes } from './routes/bulk.js'
 import { memoryFileStore, type FileStore } from './files.js'
 
 export interface AppOptions {
@@ -73,6 +75,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     registerListRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerItemFieldRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerActivityRoutes(app, { db: options.db, devAuth: options.devAuth === true })
+    registerLinkRoutes(app, { db: options.db, devAuth: options.devAuth === true })
+    registerBulkRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerReviewRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerRecordRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerBoardRoutes(app, { db: options.db, devAuth: options.devAuth === true })
