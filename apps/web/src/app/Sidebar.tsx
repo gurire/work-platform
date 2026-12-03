@@ -1,4 +1,13 @@
-import { BarChart3, CalendarDays, Home, Inbox, Plus, Search, Settings } from 'lucide-react'
+import {
+  BarChart3,
+  CalendarDays,
+  Home,
+  Inbox,
+  ListFilter,
+  Plus,
+  Search,
+  Settings,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Avatar, Counter } from '../design/components'
 import { hrefFor, type MRoute } from './routes'
@@ -87,6 +96,13 @@ export function Sidebar({ route, open, onSearch, onNavigate }: SidebarProps) {
           icon={<Inbox size={18} aria-hidden="true" />}
         >
           Inbox
+        </NavLink>
+        <NavLink
+          href={hrefFor({ page: 'items', query: '' })}
+          active={is('items')}
+          icon={<ListFilter size={18} aria-hidden="true" />}
+        >
+          All items
         </NavLink>
         <NavLink
           href={hrefFor({ page: 'dashboard' })}

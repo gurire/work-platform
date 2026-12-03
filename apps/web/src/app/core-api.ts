@@ -640,3 +640,20 @@ export const briefApi = {
       (b) => b.capacity,
     ),
 }
+
+/** One page of the Items list, with the counts the status strip and the filters show. */
+export interface ItemList {
+  items: CoreItem[]
+  total: number
+  page: number
+  pages: number
+  pageSize: number
+  strip: TypeCounts
+  facets: Record<'team' | 'owner' | 'priority' | 'project' | 'label', Record<string, number>>
+  missingIds: string[]
+}
+
+export const listApi = {
+  /** `query` is a filter query string as built by itemFiltersToQuery. */
+  items: (query: string) => request<ItemList>(`/core/items${query ? `?${query}` : ''}`),
+}

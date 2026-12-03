@@ -17,6 +17,7 @@ import { registerLive } from './live.js'
 import { registerExportRoutes } from './routes/export.js'
 import { registerCommitRoutes } from './routes/commit.js'
 import { registerBriefRoutes } from './routes/brief.js'
+import { registerListRoutes } from './routes/list.js'
 import { memoryFileStore, type FileStore } from './files.js'
 
 export interface AppOptions {
@@ -67,6 +68,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     registerExportRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerCommitRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerBriefRoutes(app, { db: options.db, devAuth: options.devAuth === true })
+    registerListRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerReviewRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerRecordRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerBoardRoutes(app, { db: options.db, devAuth: options.devAuth === true })

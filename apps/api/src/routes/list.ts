@@ -1,0 +1,138 @@
+/**
+ * The Items list (specs/items-list.md, DRAFT): one filtered, sorted, paged list across every
+ * team the reader can see, with counts for the status strip and for each filter's options.
+ */
+import type { FastifyInstance } from 'fastify'
+import {
+  applyItemFilters,
+  decide,
+  ITEMS_PAGE_SIZE,
+  parseItemFilters,
+  priorityName,
+  type FilterRow,
+  type StageType,
+} from '@wm/shared'
+import type { Db } from '../db/db.js'
+import { resolvePrincipal } from '../principal.js'
+import { ITEM_SELECT, toCoreItem, type CoreItemRow } from './core.js'
+import { iso } from './items.js'
+
+interface LightRow {
+  id: string
+  key: string
+  title: string
+  team_id: string
+  stage_type: StageType
+  assignee_id: string | null
+  priority: unknown
+  project_id: string | null
+  labels: string[]
+  due_on: string | Date | null
+  created_at: string | Date
+  updated_at: string | Date
+  waiting_on: string | null
+  confirmed_at: string | Date | null
+  comments: number
+  files: number
+}
+
+const day = (value: string | Date): string =>
+  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10)
+
+/** % and _ mean "anything" in a LIKE pattern; typed by a person they are just characters. */
+const likeEscape = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`)
+
+export function registerListRoutes(
+  app: FastifyInstance,
+  { db, devAuth }: { db: Db; devAuth: boolean },
+): void {
+  app.get<{ Querystring: Record<string, string> }>('/core/items', async (request, reply) => {
+    const principal = await resolvePrincipal(db, request, devAuth)
+    if (!principal) return reply.code(401).send({ error: 'unauthenticated' })
+    const filters = parseItemFilters(request.query)
+    const teams = (
+      await db.query<{ id: string; name: string; is_private: boolean }>(
+        'SELECT id, name, is_private FROM teams',
+      )
+    ).filter(
+      (t) =>
+        decide(principal, 'item.view', { team: { id: t.id, isPrivate: t.is_private } }).allowed,
+    )
+    const params: unknown[] = [teams.map((t) => t.id)]
+    let search = ''
+    if (filters.q) {
+      params.push(`%${likeEscape(filters.q)}%`)
+      search = ` AND (w.title ILIKE $2 OR w.key ILIKE $2 OR w.description ILIKE $2)`
+    }
+    const light = await db.query<LightRow>(
+      `SELECT w.id, w.key, w.title, w.team_id, s.stage_type, w.assignee_id,
+              w.fields->'priority' AS priority, w.project_id, w.labels, w.due_on, w.created_at,
+              w.updated_at, w.waiting_on, GREATEST(w.confirmed_at, (SELECT max(h.entered_at) FROM stage_history h
+                WHERE h.item_id = w.id AND h.left_at IS NULL)) AS confirmed_at,
+              COALESCE(c.n, 0)::int AS comments, COALESCE(a.n, 0)::int AS files
+       FROM work_items w
+       JOIN stages s ON s.team_id = w.team_id AND s.key = w.status_id
+       LEFT JOIN (SELECT item_id, count(*) AS n FROM comments WHERE deleted_at IS NULL GROUP BY item_id) c
+         ON c.item_id = w.id
+       LEFT JOIN (SELECT item_id, count(*) AS n FROM attachments WHERE deleted_at IS NULL GROUP BY item_id) a
+         ON a.item_id = w.id
+       WHERE w.deleted_at IS NULL AND w.team_id = ANY($1)${search}`,
+      params,
+    )
+    const rows: FilterRow[] = light.map((r) => ({
+      id: r.id,
+      key: r.key,
+      title: r.title,
+      teamId: r.team_id,
+      stageType: r.stage_type,
+      ownerId: r.assignee_id,
+      priority: priorityName(r.priority),
+      projectId: r.project_id,
+      labels: r.labels ?? [],
+      dueOn: r.due_on === null ? null : day(r.due_on),
+      createdAt: iso(r.created_at),
+      updatedAt: iso(r.updated_at),
+      comments: r.comments,
+      files: r.files,
+      waitingOn: r.waiting_on,
+      confirmedAt: r.confirmed_at === null ? null : iso(r.confirmed_at),
+    }))
+
+    const [clock] = await db.query<{ d: string | Date }>(
+      "SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d",
+    )
+    const people =
+      filters.sort === 'owner'
+        ? new Map(
+            (await db.query<{ id: string; name: string }>('SELECT id, name FROM users')).map(
+              (u) => [u.id, u.name],
+            ),
+          )
+        : new Map<string, string>()
+    const teamName = new Map(teams.map((t) => [t.id, t.name]))
+    const result = applyItemFilters(rows, filters, {
+      today: day(clock?.d ?? new Date()),
+      now: Date.now(),
+      me: principal.id,
+      nameOf: (kind, id) => (kind === 'team' ? teamName.get(id) : people.get(id)) ?? id,
+    })
+
+    const pages = Math.max(1, Math.ceil(result.total / ITEMS_PAGE_SIZE))
+    const page = Math.min(filters.page, pages)
+    const pageIds = result.ids.slice((page - 1) * ITEMS_PAGE_SIZE, page * ITEMS_PAGE_SIZE)
+    const full = pageIds.length
+      ? await db.query<CoreItemRow>(`${ITEM_SELECT} WHERE w.id = ANY($1)`, [pageIds])
+      : []
+    const byId = new Map(full.map((r) => [r.id, toCoreItem(r)]))
+    return {
+      items: pageIds.flatMap((id) => byId.get(id) ?? []),
+      total: result.total,
+      page,
+      pages,
+      pageSize: ITEMS_PAGE_SIZE,
+      strip: result.strip,
+      facets: result.facets,
+      missingIds: result.missingIds,
+    }
+  })
+}

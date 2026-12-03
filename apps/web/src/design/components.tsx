@@ -399,9 +399,62 @@ export function ProgressBar({
   )
 }
 
-export function SplitBar({ counts }: { counts: Record<StageType, number> }) {
+/**
+ * The four status types as one bar. With `onToggle` each part is a button that filters by that
+ * type; the parts not picked fade back.
+ */
+export function SplitBar({
+  counts,
+  selected = [],
+  onToggle,
+}: {
+  counts: Record<StageType, number>
+  selected?: readonly StageType[] | undefined
+  onToggle?: ((type: StageType) => void) | undefined
+}) {
   const order: StageType[] = ['waiting', 'doing', 'review', 'done']
   const text = order.map((t) => `${STAGE_TYPE_LABEL[t]} ${counts[t]}`).join(', ')
+  if (onToggle) {
+    const off = (t: StageType) => selected.length > 0 && !selected.includes(t)
+    return (
+      <div className="md-split" role="group" aria-label="Filter by status">
+        <div className="md-split-bar">
+          {order
+            .filter((t) => counts[t] > 0)
+            .map((t) => (
+              <button
+                key={t}
+                type="button"
+                tabIndex={-1}
+                aria-hidden="true"
+                className={cx(
+                  'md-split-seg',
+                  'md-split-pick',
+                  `md-seg-${t}`,
+                  off(t) && 'md-split-off',
+                )}
+                style={{ flexGrow: counts[t] }}
+                onClick={() => onToggle(t)}
+              />
+            ))}
+        </div>
+        <div className="md-legend">
+          {order.map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={selected.includes(t)}
+              className={cx('md-legend-item', 'md-legend-pick', off(t) && 'md-split-off')}
+              onClick={() => onToggle(t)}
+            >
+              <span className={`md-legend-dot md-seg-${t}`} aria-hidden="true" />
+              {STAGE_TYPE_LABEL[t]} {counts[t]}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="md-split">
       <div className="md-split-bar" role="img" aria-label={text}>

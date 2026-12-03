@@ -680,6 +680,34 @@
   height: 9px;
   border-radius: var(--radius-round);
 }
+.md-split-pick {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: opacity var(--motion-fast);
+}
+.md-legend-pick {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-round);
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity var(--motion-fast);
+}
+.md-legend-pick:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.md-legend-pick[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.md-split-off {
+  opacity: 0.35;
+}
 .md-seg-waiting {
   background: var(--status-waiting);
 }

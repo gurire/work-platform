@@ -56,6 +56,19 @@ describe('Midnight components', () => {
     expect(html).toContain('aria-label="Waiting 9, Doing 14, Review 5, Done 18"')
   })
 
+  it('a split bar that filters has a button per status and says which are picked', () => {
+    const html = renderToStaticMarkup(
+      <SplitBar
+        counts={{ waiting: 9, doing: 14, review: 5, done: 0 }}
+        selected={['doing']}
+        onToggle={() => {}}
+      />,
+    )
+    expect(html).toContain('aria-label="Filter by status"')
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3)
+  })
+
   it('an empty avatar reads as unassigned when not decorative', () => {
     expect(renderToStaticMarkup(<Avatar name={null} decorative={false} />)).toContain('Unassigned')
   })

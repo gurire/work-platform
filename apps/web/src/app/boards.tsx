@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ageLabel, STAGE_TYPES, type StageType } from '@wm/shared'
+import {
+  ageLabel,
+  emptyItemFilters,
+  itemFiltersToQuery,
+  STAGE_TYPES,
+  type StageType,
+} from '@wm/shared'
 import {
   Avatar,
   Button,
@@ -15,6 +21,7 @@ import { BriefingView } from './brief'
 import { FreshMark, ProjectDecisions } from './commit'
 import { commitApi, coreApi, workApi, type CoreItem, type CoreTeam } from './core-api'
 import { nameOf, plainText, useAppData, useLoad } from './data'
+import { hrefFor } from './routes'
 import { isOverdue, ItemCard, ItemDetail, QuickAdd, shortDate } from './work'
 
 function SidePanel({
@@ -254,7 +261,19 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           {project.endsOn ? ` · ends ${shortDate(project.endsOn)}` : ''} · {progress.done} of{' '}
           {progress.total} done ({progress.percent}%)
         </p>
-        <SplitBar counts={progress.counts} />
+        <SplitBar
+          counts={progress.counts}
+          onToggle={(type) => {
+            window.location.hash = hrefFor({
+              page: 'items',
+              query: itemFiltersToQuery({
+                ...emptyItemFilters(),
+                project: [project.id],
+                stage: [type],
+              }),
+            })
+          }}
+        />
         {milestones.length > 0 ? (
           <div className="mx-row">
             {milestones.map((m) => (

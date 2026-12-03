@@ -8,6 +8,8 @@ export type MRoute =
   | { page: 'project'; id: string }
   | { page: 'team'; id: string }
   | { page: 'item'; key: string }
+  /** Every item, filtered; `query` is the filter state (packages/shared item-filters). */
+  | { page: 'items'; query: string }
   | { page: 'plan' }
   | { page: 'dashboard' }
   | { page: 'requests' }
@@ -24,7 +26,10 @@ export function isMidnightHash(hash: string): boolean {
 const ITEM_KEY = /^[A-Z]{2,6}-\d+$/
 
 export function parseMRoute(hash: string): MRoute {
-  const path = hash.startsWith(PREFIX) ? hash.slice(PREFIX.length) : hash.replace(/^#/, '')
+  const whole = hash.startsWith(PREFIX) ? hash.slice(PREFIX.length) : hash.replace(/^#/, '')
+  const mark = whole.indexOf('?')
+  const path = mark < 0 ? whole : whole.slice(0, mark)
+  const query = mark < 0 ? '' : whole.slice(mark + 1)
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
   const [first, second] = parts
   if (!first || first === 'home') return { page: 'home' }
@@ -39,6 +44,7 @@ export function parseMRoute(hash: string): MRoute {
       return { page: first }
     }
     if (first === 'settings') return { page: 'settings' }
+    if (first === 'items') return { page: 'items', query }
   }
   if (parts.length === 2 && second) {
     if (first === 'projects') return { page: 'project', id: second }
@@ -59,6 +65,8 @@ export function hrefFor(route: MRoute): string {
       return `${PREFIX}/teams/${encodeURIComponent(route.id)}`
     case 'item':
       return `${PREFIX}/items/${route.key}`
+    case 'items':
+      return route.query ? `${PREFIX}/items?${route.query}` : `${PREFIX}/items`
     case 'settings':
       return route.teamId
         ? `${PREFIX}/settings/${encodeURIComponent(route.teamId)}`

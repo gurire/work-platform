@@ -11,6 +11,7 @@ import { DataProvider, useAppData } from './data'
 import { workApi, type CoreProject, type CoreTeam, type SearchResult } from './core-api'
 import { Sidebar } from './Sidebar'
 import { INBOX_WHAT } from './inbox'
+import { isTyping } from './items'
 
 const inboxWhat = (kind: string) => {
   const what = INBOX_WHAT[kind] ?? kind
@@ -37,6 +38,7 @@ function commands(projects: CoreProject[], teams: CoreTeam[]): Command[] {
   return [
     { label: 'Go to My work', href: hrefFor({ page: 'home' }) },
     { label: 'Go to Inbox', href: hrefFor({ page: 'inbox' }) },
+    { label: 'Go to All items', href: hrefFor({ page: 'items', query: '' }) },
     { label: 'Go to Dashboard', href: hrefFor({ page: 'dashboard' }) },
     { label: 'Go to Calendar and workload', href: hrefFor({ page: 'plan' }) },
     { label: 'Go to Requests', href: hrefFor({ page: 'requests' }) },
@@ -153,6 +155,8 @@ function titleFor(route: MRoute, projects: CoreProject[], teams: CoreTeam[]): st
       return teams.find((t) => t.id === route.id)?.name ?? 'Team'
     case 'item':
       return route.key
+    case 'items':
+      return 'All items'
     case 'plan':
       return 'Calendar and workload'
     case 'kit':
@@ -198,6 +202,14 @@ function Shell() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPaletteOpen(true)
+        return
+      }
+      // "/" goes to the search box of the list on screen, or opens search everywhere.
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target)) {
+        e.preventDefault()
+        const box = document.getElementById('mx-list-search')
+        if (box) box.focus()
+        else setPaletteOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)

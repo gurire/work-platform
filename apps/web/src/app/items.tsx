@@ -1,0 +1,740 @@
+/**
+ * All items (specs/items-list.md, DRAFT): one list across every team, with the filters, the
+ * sort and the page held in the address so a view can be bookmarked or pasted to a colleague.
+ */
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  activeFilterCount,
+  emptyItemFilters,
+  FILTER_NONE,
+  itemFiltersToQuery,
+  MAX_FILTER_IDS,
+  parseItemFilters,
+  PRIORITIES,
+  type ItemFilters,
+  type ItemSort,
+  type StageType,
+} from '@wm/shared'
+import {
+  Banner,
+  Button,
+  Card,
+  Dialog,
+  EmptyState,
+  IconButton,
+  PriorityTag,
+  SplitBar,
+  StatusTag,
+} from '../design/components'
+import { listApi } from './core-api'
+import { nameOf, useAppData, useLoad } from './data'
+import { hrefFor } from './routes'
+import { isOverdue, ItemDetail, shortDate } from './work'
+
+const PRIORITY_NAME: Record<string, string> = {
+  none: 'No priority',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  urgent: 'Urgent',
+}
+
+/** True while the person is typing somewhere, so single-key shortcuts stay out of the way. */
+export function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el || typeof el.closest !== 'function') return false
+  return Boolean(el.closest('input, textarea, select, [contenteditable="true"], dialog'))
+}
+
+interface Option {
+  value: string
+  label: string
+  count: number
+}
+
+/** A filter button that opens a list of options to tick, each with how many items it has. */
+function FilterMenu({
+  label,
+  options,
+  picked,
+  onChange,
+  open,
+  onOpen,
+}: {
+  label: string
+  options: Option[]
+  picked: readonly string[]
+  onChange: (next: string[]) => void
+  open: boolean
+  onOpen: (open: boolean) => void
+}) {
+  const [find, setFind] = useState('')
+  const shown = options.filter((o) => o.label.toLowerCase().includes(find.trim().toLowerCase()))
+  const toggle = (value: string) =>
+    onChange(picked.includes(value) ? picked.filter((v) => v !== value) : [...picked, value])
+  return (
+    <span className="mx-filter">
+      <button
+        type="button"
+        className={picked.length > 0 ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'}
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => {
+          setFind('')
+          onOpen(!open)
+        }}
+      >
+        {label}
+        {picked.length > 0 ? <span className="mx-filter-n">{picked.length}</span> : null}
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {open ? (
+        <div className="md-menu mx-filter-pop" role="group" aria-label={`${label} filter`}>
+          {options.length > 7 ? (
+            <input
+              className="md-input mx-filter-find"
+              placeholder={`Search ${label.toLowerCase()}s…`}
+              aria-label={`Search ${label.toLowerCase()}s`}
+              value={find}
+              autoFocus
+              onChange={(e) => setFind(e.target.value)}
+            />
+          ) : null}
+          <div className="mx-filter-list">
+            {shown.map((o) => (
+              <label key={o.value} className="md-menu-item mx-filter-item">
+                <span className="mx-filter-name">
+                  <input
+                    type="checkbox"
+                    className="md-check"
+                    checked={picked.includes(o.value)}
+                    onChange={() => toggle(o.value)}
+                  />
+                  <span className="mx-clip">{o.label}</span>
+                </span>
+                <span className="md-meta mx-tnum">{o.count}</span>
+              </label>
+            ))}
+            {shown.length === 0 ? <span className="mx-palette-empty">Nothing matches.</span> : null}
+          </div>
+          {picked.length > 0 ? (
+            <button type="button" className="md-menu-item" onClick={() => onChange([])}>
+              Clear {label.toLowerCase()}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </span>
+  )
+}
+
+/** A filter button whose pop-up holds anything: dates, yes/no choices. */
+function FilterPanel({
+  label,
+  count,
+  open,
+  onOpen,
+  children,
+}: {
+  label: string
+  count: number
+  open: boolean
+  onOpen: (open: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <span className="mx-filter">
+      <button
+        type="button"
+        className={count > 0 ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'}
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => onOpen(!open)}
+      >
+        {label}
+        {count > 0 ? <span className="mx-filter-n">{count}</span> : null}
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {open ? (
+        <div className="md-menu mx-filter-pop mx-filter-form" role="group" aria-label={label}>
+          {children}
+        </div>
+      ) : null}
+    </span>
+  )
+}
+
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <label className="md-field">
+      <span className="md-field-label">{label}</span>
+      <select className="md-select" value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function DateRange({
+  label,
+  from,
+  to,
+  onChange,
+}: {
+  label: string
+  from: string
+  to: string
+  onChange: (from: string, to: string) => void
+}) {
+  return (
+    <div className="md-field">
+      <span className="md-field-label">{label}</span>
+      <span className="mx-date-range">
+        <input
+          type="date"
+          className="md-input"
+          aria-label={`${label}: from`}
+          value={from}
+          onChange={(e) => onChange(e.target.value, to)}
+        />
+        <span className="md-meta">to</span>
+        <input
+          type="date"
+          className="md-input"
+          aria-label={`${label}: to`}
+          value={to}
+          onChange={(e) => onChange(from, e.target.value)}
+        />
+      </span>
+    </div>
+  )
+}
+
+const KEY_IN_TEXT = /[A-Za-z]{2,6}-\d+/g
+
+type MenuName = 'team' | 'owner' | 'priority' | 'project' | 'label' | 'due' | 'more' | null
+
+export function ItemsPage({ query }: { query: string }) {
+  const { teams, people, projects, refresh } = useAppData()
+  const filters = useMemo(() => parseItemFilters(query), [query])
+  const canonical = itemFiltersToQuery(filters)
+  const loaded = useLoad(() => listApi.items(canonical), canonical)
+  const [menu, setMenu] = useState<MenuName>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [search, setSearch] = useState(filters.q)
+  const [pasting, setPasting] = useState(false)
+  const [pasted, setPasted] = useState('')
+  /** After a page turn made with j or k, which end of the new page to land on. */
+  const landOn = useRef<'first' | 'last' | null>(null)
+
+  const go = (patch: Partial<ItemFilters>) => {
+    const next = { ...filters, page: 1, ...patch }
+    window.location.hash = hrefFor({ page: 'items', query: itemFiltersToQuery(next) })
+  }
+
+  // The search box follows the address (back button, a pasted link) and writes to it after a pause.
+  useEffect(() => setSearch(filters.q), [filters.q])
+  useEffect(() => {
+    if (search.trim() === filters.q) return
+    const timer = setTimeout(() => go({ q: search.trim() }), 300)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  // Clicking away or pressing Escape closes whichever filter is open.
+  useEffect(() => {
+    if (!menu) return
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.mx-filter')) setMenu(null)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(null)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menu])
+
+  const data = loaded.data
+  const items = data?.items ?? []
+  const index = selected ? items.findIndex((i) => i.id === selected) : -1
+  const position = data && index >= 0 ? (data.page - 1) * data.pageSize + index + 1 : 0
+
+  const step = (by: 1 | -1) => {
+    if (!data || items.length === 0) return
+    const at = index + by
+    if (index < 0) return setSelected(items[by === 1 ? 0 : items.length - 1]?.id ?? null)
+    if (at >= 0 && at < items.length) return setSelected(items[at]?.id ?? null)
+    const page = data.page + by
+    if (page < 1 || page > data.pages) return
+    landOn.current = by === 1 ? 'first' : 'last'
+    go({ page })
+  }
+
+  useEffect(() => {
+    if (!landOn.current || items.length === 0) return
+    setSelected(items[landOn.current === 'first' ? 0 : items.length - 1]?.id ?? null)
+    landOn.current = null
+  }, [data])
+
+  // j and k walk the list; the open item follows.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return
+      if (e.key === 'j' || e.key === 'k') {
+        e.preventDefault()
+        step(e.key === 'j' ? 1 : -1)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  useEffect(() => {
+    if (!selected) return
+    document.querySelector(`[data-item-row="${selected}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
+
+  const facets = data?.facets
+  const withCount = (kind: 'team' | 'owner' | 'priority' | 'project' | 'label') => {
+    const bag = facets?.[kind] ?? {}
+    return (value: string, label: string): Option => ({ value, label, count: bag[value] ?? 0 })
+  }
+  /** Options nobody has are left out unless they are ticked. */
+  const used = (options: Option[], picked: readonly string[]) =>
+    options.filter((o) => o.count > 0 || picked.includes(o.value))
+  const teamOptions = teams.map((t) => withCount('team')(t.id, t.name))
+  const ownerOptions = used(
+    [
+      withCount('owner')(FILTER_NONE, 'No owner'),
+      ...people.map((p) => withCount('owner')(p.id, p.name)),
+    ],
+    filters.owner,
+  )
+  const priorityOptions = [...PRIORITIES]
+    .reverse()
+    .map((p) => withCount('priority')(p, PRIORITY_NAME[p] ?? p))
+  const projectOptions = [
+    withCount('project')(FILTER_NONE, 'No project'),
+    ...projects.map((p) => withCount('project')(p.id, p.name)),
+  ]
+  const labelOptions = used(
+    [...new Set([...Object.keys(facets?.label ?? {}), ...filters.label])]
+      .sort()
+      .map((l) => withCount('label')(l, l)),
+    filters.label,
+  )
+
+  const dueCount = (filters.due ? 1 : 0) + (filters.dueFrom ? 1 : 0) + (filters.dueTo ? 1 : 0)
+  const moreCount =
+    (filters.files ? 1 : 0) +
+    (filters.comments ? 1 : 0) +
+    (filters.waiting ? 1 : 0) +
+    (filters.stale ? 1 : 0) +
+    (filters.createdFrom ? 1 : 0) +
+    (filters.createdTo ? 1 : 0)
+  const active = activeFilterCount(filters)
+  const opener = (name: Exclude<MenuName, null>) => ({
+    open: menu === name,
+    onOpen: (open: boolean) => setMenu(open ? name : null),
+  })
+
+  const head = (key: ItemSort, label: string, numeric = false) => (
+    <th
+      scope="col"
+      className={numeric ? 'mx-num' : undefined}
+      aria-sort={
+        filters.sort === key ? (filters.dir === 'asc' ? 'ascending' : 'descending') : 'none'
+      }
+    >
+      <button
+        type="button"
+        className="mx-th-btn"
+        onClick={() =>
+          go({
+            sort: key,
+            dir: filters.sort === key && filters.dir === 'asc' ? 'desc' : 'asc',
+          })
+        }
+      >
+        {label}
+        {filters.sort === key ? (filters.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+      </button>
+    </th>
+  )
+
+  const pastedKeys = [...new Set((pasted.match(KEY_IN_TEXT) ?? []).map((k) => k.toUpperCase()))]
+
+  return (
+    <div className="mx-page mx-page-wide">
+      <header className="mx-page-head">
+        <p className="md-eyebrow">Every team you can see</p>
+        <h1 className="md-h1">All items</h1>
+        <SplitBar
+          counts={data?.strip ?? { waiting: 0, doing: 0, review: 0, done: 0 }}
+          selected={filters.stage}
+          onToggle={(type: StageType) =>
+            go({
+              stage: filters.stage.includes(type)
+                ? filters.stage.filter((s) => s !== type)
+                : [...filters.stage, type],
+            })
+          }
+        />
+      </header>
+
+      <div className="mx-filter-bar">
+        <span className="mx-list-search">
+          <input
+            id="mx-list-search"
+            className="md-input"
+            type="search"
+            placeholder="Search key, title or description"
+            aria-label="Search items"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && (e.target as HTMLInputElement).blur()}
+          />
+          <kbd className="mx-kbd mx-list-kbd">/</kbd>
+        </span>
+        <FilterMenu
+          label="Team"
+          options={teamOptions}
+          picked={filters.team}
+          onChange={(team) => go({ team })}
+          {...opener('team')}
+        />
+        <FilterMenu
+          label="Owner"
+          options={ownerOptions}
+          picked={filters.owner}
+          onChange={(owner) => go({ owner })}
+          {...opener('owner')}
+        />
+        <FilterMenu
+          label="Priority"
+          options={priorityOptions}
+          picked={filters.priority}
+          onChange={(priority) => go({ priority: priority as ItemFilters['priority'] })}
+          {...opener('priority')}
+        />
+        <FilterMenu
+          label="Project"
+          options={projectOptions}
+          picked={filters.project}
+          onChange={(project) => go({ project })}
+          {...opener('project')}
+        />
+        <FilterMenu
+          label="Label"
+          options={labelOptions}
+          picked={filters.label}
+          onChange={(label) => go({ label })}
+          {...opener('label')}
+        />
+        <FilterPanel label="Due" count={dueCount} {...opener('due')}>
+          <Choice
+            label="Due"
+            value={filters.due}
+            onChange={(due) => go({ due })}
+            options={[
+              { value: '', label: 'Any time' },
+              { value: 'overdue', label: 'Overdue' },
+              { value: 'week', label: 'In the next 7 days' },
+              { value: 'none', label: 'No due date' },
+            ]}
+          />
+          <DateRange
+            label="Due between"
+            from={filters.dueFrom}
+            to={filters.dueTo}
+            onChange={(dueFrom, dueTo) => go({ dueFrom, dueTo })}
+          />
+        </FilterPanel>
+        <FilterPanel label="More" count={moreCount} {...opener('more')}>
+          <Choice
+            label="Files"
+            value={filters.files}
+            onChange={(files) => go({ files })}
+            options={[
+              { value: '', label: 'Any' },
+              { value: 'yes', label: 'Has files' },
+              { value: 'no', label: 'No files' },
+            ]}
+          />
+          <Choice
+            label="Comments"
+            value={filters.comments}
+            onChange={(comments) => go({ comments })}
+            options={[
+              { value: '', label: 'Any' },
+              { value: 'yes', label: 'Has comments' },
+              { value: 'no', label: 'No comments' },
+            ]}
+          />
+          <Choice
+            label="Waiting"
+            value={filters.waiting}
+            onChange={(waiting) => go({ waiting })}
+            options={[
+              { value: '', label: 'Any' },
+              { value: 'me', label: 'Waiting on me' },
+              { value: 'any', label: 'Waiting on anyone' },
+            ]}
+          />
+          <label className="mx-row">
+            <input
+              type="checkbox"
+              className="md-check"
+              checked={filters.stale}
+              onChange={(e) => go({ stale: e.target.checked })}
+            />
+            Status not confirmed in 7 days
+          </label>
+          <DateRange
+            label="Created between"
+            from={filters.createdFrom}
+            to={filters.createdTo}
+            onChange={(createdFrom, createdTo) => go({ createdFrom, createdTo })}
+          />
+        </FilterPanel>
+        <button
+          type="button"
+          className={filters.ids.length > 0 ? 'mx-filter-btn mx-filter-on' : 'mx-filter-btn'}
+          onClick={() => {
+            setPasted(filters.ids.join('\n'))
+            setPasting(true)
+          }}
+        >
+          <ClipboardPaste size={14} aria-hidden="true" />
+          Paste keys
+          {filters.ids.length > 0 ? (
+            <span className="mx-filter-n">{filters.ids.length}</span>
+          ) : null}
+        </button>
+        {active > 0 ? (
+          <button
+            type="button"
+            className="md-btn md-btn-ghost md-btn-s"
+            onClick={() => {
+              setSearch('')
+              go({ ...emptyItemFilters(), sort: filters.sort, dir: filters.dir })
+            }}
+          >
+            <X size={14} aria-hidden="true" />
+            Clear {active} {active === 1 ? 'filter' : 'filters'}
+          </button>
+        ) : null}
+      </div>
+
+      {data && data.missingIds.length > 0 ? (
+        <Banner title={`${data.missingIds.length} not found.`}>
+          <span className="mx-mono">{data.missingIds.join(', ')}</span>. Either the key is wrong or
+          the item is in a team you cannot see.
+        </Banner>
+      ) : null}
+
+      {loaded.error ? (
+        <Card>
+          <EmptyState title="Something went wrong" text={loaded.error} />
+        </Card>
+      ) : !data ? (
+        <span className="md-meta">Loading…</span>
+      ) : data.total === 0 ? (
+        <Card>
+          <EmptyState
+            title="No items match"
+            text={
+              active > 0
+                ? 'Loosen or clear the filters to see more.'
+                : 'Nothing has been created yet.'
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="mx-table-wrap">
+            <table className="mx-table mx-items-table">
+              <thead>
+                <tr>
+                  {head('key', 'Key')}
+                  {head('title', 'Title')}
+                  {head('team', 'Team')}
+                  <th scope="col">Stage</th>
+                  {head('owner', 'Owner')}
+                  {head('priority', 'Priority')}
+                  {head('due', 'Due', true)}
+                  {head('updated', 'Updated', true)}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const team = teams.find((t) => t.id === item.teamId)
+                  return (
+                    <tr
+                      key={item.id}
+                      data-item-row={item.id}
+                      onClick={() => setSelected(item.id)}
+                      className={selected === item.id ? 'mx-row-selected' : undefined}
+                    >
+                      <td className="mx-mono md-meta">{item.key}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="mx-link-btn"
+                          onClick={() => setSelected(item.id)}
+                        >
+                          {item.title}
+                        </button>
+                      </td>
+                      <td>{team?.name ?? item.teamId}</td>
+                      <td>
+                        <StatusTag
+                          type={item.stageType}
+                          name={team?.stages.find((s) => s.key === item.stageKey)?.name}
+                        />
+                      </td>
+                      <td>{nameOf(people, item.assigneeId) ?? '—'}</td>
+                      <td>
+                        {item.priority === 'none' ? '—' : <PriorityTag priority={item.priority} />}
+                      </td>
+                      <td className={isOverdue(item) ? 'mx-num md-field-error' : 'mx-num'}>
+                        {shortDate(item.dueOn) || '—'}
+                      </td>
+                      <td className="mx-num md-meta">{shortDate(item.updatedAt.slice(0, 10))}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="mx-toolbar">
+            <span className="md-meta">
+              {data.total} {data.total === 1 ? 'item' : 'items'} ·{' '}
+              <kbd className="mx-key-hint">j</kbd> <kbd className="mx-key-hint">k</kbd> to move
+              through them
+            </span>
+            {data.pages > 1 ? (
+              <span className="mx-row">
+                <Button
+                  size="s"
+                  disabled={data.page <= 1}
+                  onClick={() => go({ page: data.page - 1 })}
+                >
+                  Previous
+                </Button>
+                <span className="md-meta mx-tnum">
+                  Page {data.page} of {data.pages}
+                </span>
+                <Button
+                  size="s"
+                  disabled={data.page >= data.pages}
+                  onClick={() => go({ page: data.page + 1 })}
+                >
+                  Next
+                </Button>
+              </span>
+            ) : null}
+          </div>
+        </>
+      )}
+
+      {selected ? (
+        <aside className="mx-panel" aria-label="Item details">
+          {data && position > 0 ? (
+            <div className="mx-panel-nav">
+              <IconButton
+                label="Previous item (k)"
+                disabled={position <= 1}
+                onClick={() => step(-1)}
+              >
+                <ChevronLeft size={16} />
+              </IconButton>
+              <span className="md-meta mx-tnum" aria-live="polite">
+                {position} of {data.total}
+              </span>
+              <IconButton
+                label="Next item (j)"
+                disabled={position >= data.total}
+                onClick={() => step(1)}
+              >
+                <ChevronRight size={16} />
+              </IconButton>
+            </div>
+          ) : null}
+          <ItemDetail
+            itemId={selected}
+            onClose={() => setSelected(null)}
+            onChanged={() => {
+              loaded.reload()
+              refresh()
+            }}
+          />
+        </aside>
+      ) : null}
+
+      <Dialog
+        open={pasting}
+        title="Paste item keys"
+        onClose={() => setPasting(false)}
+        actions={
+          <>
+            <Button onClick={() => setPasting(false)}>Cancel</Button>
+            {filters.ids.length > 0 ? (
+              <Button
+                onClick={() => {
+                  setPasting(false)
+                  go({ ids: [] })
+                }}
+              >
+                Remove this filter
+              </Button>
+            ) : null}
+            <Button
+              kind="primary"
+              disabled={pastedKeys.length === 0}
+              onClick={() => {
+                setPasting(false)
+                go({ ids: pastedKeys.slice(0, MAX_FILTER_IDS) })
+              }}
+            >
+              Show {pastedKeys.length} {pastedKeys.length === 1 ? 'item' : 'items'}
+            </Button>
+          </>
+        }
+      >
+        <label className="md-field">
+          <span className="md-field-label">
+            Paste from an email, a sheet or a chat. Anything that looks like a key is picked out.
+          </span>
+          <textarea
+            className="md-input mx-paste"
+            rows={6}
+            value={pasted}
+            placeholder="DATA-12, WEB-7&#10;OPS-3"
+            onChange={(e) => setPasted(e.target.value)}
+          />
+        </label>
+        <span className="md-meta">
+          {pastedKeys.length} {pastedKeys.length === 1 ? 'key' : 'keys'} found
+          {pastedKeys.length > MAX_FILTER_IDS ? `; only the first ${MAX_FILTER_IDS} are used` : ''}
+        </span>
+      </Dialog>
+    </div>
+  )
+}
