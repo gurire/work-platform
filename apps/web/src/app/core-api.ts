@@ -344,6 +344,8 @@ export interface SearchResult {
   snippet: string | null
 }
 
+const pictureCache = new Map<string, Promise<string>>()
+
 export const workApi = {
   comments: (id: string) =>
     request<{ canComment: boolean; comments: CommentView[] }>(`/items/${enc(id)}/comments`),
@@ -423,6 +425,24 @@ export const workApi = {
     a.download = attachment.name
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  },
+  /** A picture's bytes as an address an <img> can show. Fetched once, then kept for the visit. */
+  pictureUrl: (attachment: Attachment): Promise<string> => {
+    const cached = pictureCache.get(attachment.id)
+    if (cached) return cached
+    const loading = (async () => {
+      const identity: Record<string, string> = auth
+        ? { authorization: `Bearer ${(await idToken(auth)) ?? ''}` }
+        : { 'x-dev-user': devUser() }
+      const res = await fetch(`/api/core/attachments/${enc(attachment.id)}/content`, {
+        headers: identity,
+      })
+      if (!res.ok) throw new Error('the picture could not be loaded')
+      return URL.createObjectURL(await res.blob())
+    })()
+    pictureCache.set(attachment.id, loading)
+    loading.catch(() => pictureCache.delete(attachment.id))
+    return loading
   },
   removeAttachment: (attachmentId: string) =>
     request<unknown>(`/core/attachments/${enc(attachmentId)}`, { method: 'DELETE' }),
@@ -679,4 +699,26 @@ export const fieldsApi = {
 export const listApi = {
   /** `query` is a filter query string as built by itemFiltersToQuery. */
   items: (query: string) => request<ItemList>(`/core/items${query ? `?${query}` : ''}`),
+}
+
+export interface ActivityEntry {
+  id: string
+  at: string
+  actorId: string | null
+  kind: 'created' | 'moved' | 'changed'
+  /** For a change: the built-in property, or `field:<key>` for a team or library field. */
+  field?: string
+  label?: string
+  type?: FieldType
+  before?: unknown
+  after?: unknown
+  moveKind?: string
+  reason?: string | null
+}
+
+export const activityApi = {
+  list: (itemId: string) =>
+    request<{ entries: ActivityEntry[]; total: number; milestones: Record<string, string> }>(
+      `/core/items/${enc(itemId)}/activity`,
+    ),
 }

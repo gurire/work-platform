@@ -3,6 +3,7 @@
  * planning fields, stage types and allowed moves, and team fields. Moving an item between
  * stages still goes through PATCH /items/:id, which applies the workflow and review rules.
  */
+import { itemSnapshot, recordItemEvents } from '../item-events.js'
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import {
@@ -987,6 +988,7 @@ export function registerCoreRoutes(
         }
         milestoneId = body.milestoneId
       }
+      const snapshot = await itemSnapshot(db, row.id)
       const labels = body.labels
         ? [...new Set(body.labels.map((l) => l.trim().toLowerCase()).filter(Boolean))]
         : undefined
@@ -1016,6 +1018,7 @@ export function registerCoreRoutes(
           )
         }
       })
+      await recordItemEvents(db, principal.id, row.id, snapshot)
       await audit(db, principal, 'item.plan', row.team_id, row.id, body)
       const [item] = await itemsWhere('w.id = $1', [row.id])
       return { item }

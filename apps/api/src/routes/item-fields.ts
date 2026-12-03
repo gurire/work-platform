@@ -7,6 +7,7 @@ import { decide, valueFits, type FieldType } from '@wm/shared'
 import type { Db, Queryable } from '../db/db.js'
 import { resolvePrincipal } from '../principal.js'
 import { audit } from './items.js'
+import { itemSnapshot, recordItemEvents } from '../item-events.js'
 
 export interface EnabledField {
   key: string
@@ -126,11 +127,13 @@ export function registerItemFieldRoutes(
         changes[key] = { from: before, to: after }
       }
       if (Object.keys(changes).length > 0) {
+        const snapshot = await itemSnapshot(db, row.id)
         await db.query(
           `UPDATE work_items SET fields = (fields - $2::text[]) || $3::jsonb, updated_at = now()
            WHERE id = $1`,
           [row.id, remove, JSON.stringify(set)],
         )
+        await recordItemEvents(db, principal.id, row.id, snapshot)
         await audit(db, principal, 'item.fields', row.team_id, row.id, { changes })
       }
       const [after] = await db.query<{ fields: Record<string, unknown> }>(

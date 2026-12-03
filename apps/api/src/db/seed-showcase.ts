@@ -484,6 +484,7 @@ export async function seedShowcase(db: Queryable, now = Date.now()): Promise<voi
   await seedFiles(db, ids, now)
   await seedFields(db)
   await seedCommitments(db, ids, now)
+  await seedActivity(db, ids, now)
   await seedInbox(db, ids, now)
 }
 
@@ -1026,6 +1027,39 @@ async function seedFields(db: Queryable): Promise<void> {
         'frequency', (ARRAY['Monthly','Quarterly','Yearly'])[1 + abs(hashtext(id)) % 3],
         'source', (ARRAY['Census of India','IMD','Agmarknet','UDISE+'])[1 + abs(hashtext(id || 's')) % 4])
       WHERE team_id = 'DATA' AND abs(hashtext(id)) % 2 = 1`)
+}
+
+/** A few recorded changes, so the Activity tab has more than stage moves to show. */
+async function seedActivity(db: Queryable, ids: Map<string, string>, now: number): Promise<void> {
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString()
+  const due = (days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10)
+  // [item ref, hours ago, actor, field, before, after]
+  type Event = readonly [string, number, string, string, unknown, unknown]
+  const events: readonly Event[] = [
+    ['rate', 200, 'user-3', 'priority', 2, 4],
+    ['rate', 190, 'user-3', 'owner', 'user-5', ASHA],
+    ['rate', 150, ASHA, 'due', due(-9), due(-2)],
+    ['rate', 149, ASHA, 'labels', ['portal'], ['portal', 'security']],
+    ['rate', 70, ASHA, 'estimate', 3, 5],
+    [
+      'rate',
+      30,
+      'user-3',
+      'title',
+      'Rate limits for the data API',
+      'Rate limits for the public data API',
+    ],
+    ['login', 60, 'user-9', 'due', null, due(4)],
+    ['login', 22, 'user-9', 'priority', 1, 3],
+  ]
+  for (const [ref, hoursAgo, actor, field, before, after] of events) {
+    const itemId = ids.get(ref)
+    if (!itemId) continue
+    await db.query(
+      'INSERT INTO item_events (item_id, at, actor_id, field, before, after) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)',
+      [itemId, at(hoursAgo), actor, field, JSON.stringify(before), JSON.stringify(after)],
+    )
+  }
 }
 
 async function seedInbox(db: Queryable, ids: Map<string, string>, now: number): Promise<void> {

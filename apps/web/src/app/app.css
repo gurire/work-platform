@@ -1329,3 +1329,125 @@
 .mx-cf-head-row {
   margin-top: 6px;
 }
+
+/* Activity: old value struck through, new value beside it */
+.mx-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-activity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.mx-activity-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.mx-activity-time {
+  margin-left: 8px;
+}
+.mx-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mx-change-was {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.mx-change-now {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+}
+.mx-change-none {
+  font-style: italic;
+}
+
+/* Picture previews and the full-size viewer */
+.mx-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+.mx-thumb {
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  cursor: zoom-in;
+}
+.mx-thumb:hover {
+  border-color: var(--border-strong);
+}
+.mx-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mx-thumb .md-skeleton {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mx-lightbox {
+  width: min(1100px, 94vw);
+  max-width: none;
+  height: min(820px, 90vh);
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--float-shadow);
+}
+.mx-lightbox[open] {
+  display: flex;
+  flex-direction: column;
+}
+.mx-lightbox::backdrop {
+  background: var(--overlay);
+}
+.mx-lightbox-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--divider);
+}
+.mx-lightbox-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.mx-lightbox-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+}
+.mx-lightbox-img {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}

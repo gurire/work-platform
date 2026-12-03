@@ -2,6 +2,7 @@
  * Commitments (specs/commitments.md, DRAFT): next step, waiting-on, confirming a status, and
  * the decision log. Every read goes through the permission layer.
  */
+import { itemSnapshot, recordItemEvents } from '../item-events.js'
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { COMMITMENT_LIMITS, decide, type UserPrincipal } from '@wm/shared'
@@ -140,6 +141,7 @@ export function registerCommitRoutes(
         if (!user) return reply.code(400).send({ error: 'unknown_user' })
       }
       const changedWaiting = waitingOn !== item.waiting_on
+      const snapshot = await itemSnapshot(db, item.id)
       await db.query(
         `UPDATE work_items SET
            next_step = CASE WHEN $2::boolean THEN NULLIF(btrim($3::text), '') ELSE next_step END,
@@ -154,6 +156,7 @@ export function registerCommitRoutes(
           { userId: waitingOn, kind: 'waiting_on', itemId: item.id, actorId: principal.id },
         ])
       }
+      await recordItemEvents(db, principal.id, item.id, snapshot)
       await audit(db, principal, 'item.commitment', item.team_id, item.id, body)
       return { item: await itemOut(item.id) }
     },

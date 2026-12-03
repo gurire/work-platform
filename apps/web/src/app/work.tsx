@@ -16,6 +16,7 @@ import { CommentsPanel, Description, FilesPanel, ReviewPanel, RunsPanel } from '
 import { CapacityNote } from './brief'
 import { DecisionsPanel, FreshMark, NextStep } from './commit'
 import { ItemFields } from './fields'
+import { ActivityPanel } from './activity'
 import { coreApi, type CoreItem, type CoreTeam, type Workflow } from './core-api'
 import { nameOf, useAppData, useLoad } from './data'
 import { hrefFor } from './routes'
@@ -136,7 +137,9 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
   const { people, teams, projects } = useAppData()
   const [version, setVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'comments' | 'review' | 'runs' | 'files' | 'decisions'>('comments')
+  const [tab, setTab] = useState<
+    'comments' | 'review' | 'runs' | 'files' | 'decisions' | 'activity'
+  >('comments')
   const loaded = useLoad(async () => {
     const { item: found, subItems } = await coreApi.item(itemId)
     const [workflow, project] = await Promise.all([
@@ -396,6 +399,7 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
           { id: 'runs', label: 'Runs' },
           { id: 'files', label: 'Files' },
           { id: 'decisions', label: 'Decisions' },
+          { id: 'activity', label: 'Activity' },
         ]}
       />
       {tab === 'comments' ? <CommentsPanel itemId={item.id} /> : null}
@@ -422,6 +426,7 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
       ) : null}
       {tab === 'files' ? <FilesPanel itemId={item.id} /> : null}
       {tab === 'decisions' ? <DecisionsPanel itemId={item.id} /> : null}
+      {tab === 'activity' ? <ActivityPanel itemId={item.id} key={version} /> : null}
     </div>
   )
 }

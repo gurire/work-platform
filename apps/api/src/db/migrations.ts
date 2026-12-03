@@ -638,6 +638,23 @@ const MIGRATIONS: readonly { id: string; sql: string }[] = [
         'run_started', 'run_blocked', 'request_new', 'request_update', 'waiting_on'));
     `,
   },
+  {
+    // Item events (specs/data-model.md rule 30): who changed what, from what, to what, when.
+    // Expand only. Stage moves stay in stage_history.
+    id: '0015_item_events',
+    sql: `
+      CREATE TABLE item_events (
+        seq       bigserial PRIMARY KEY,
+        item_id   text NOT NULL REFERENCES work_items (id),
+        at        timestamptz NOT NULL DEFAULT now(),
+        actor_id  text,
+        field     text NOT NULL CHECK (length(field) BETWEEN 1 AND 60),
+        before    jsonb,
+        after     jsonb
+      );
+      CREATE INDEX item_events_item ON item_events (item_id, seq);
+    `,
+  },
 ]
 
 export async function migrate(db: Db): Promise<string[]> {
