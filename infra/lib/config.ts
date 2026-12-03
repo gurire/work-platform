@@ -12,9 +12,9 @@ export interface EnvConfig {
   /** Dev data is disposable; prod data is retained when a stack is deleted. */
   readonly retainData: boolean
   /**
-   * Addresses of the web app, for sign-in redirects (specs/sign-in.md). Each must end in "/".
-   * Prod's real address is set when hosting is built; until then it is a placeholder that
-   * cannot receive sign-ins, so prod sign-in cannot be misused.
+   * Extra addresses of the web app for sign-in redirects (specs/sign-in.md), each ending in
+   * "/". The deployed site's own address is added by the hosting stack; list here only what it
+   * cannot know: a local machine for dev, or a custom domain once one is bought.
    */
   readonly appUrls: readonly string[]
   /** Prefix for the Cognito sign-in domain; must be unique in the region. */
@@ -36,7 +36,7 @@ export const ENVIRONMENTS: Record<EnvName, EnvConfig> = {
     name: 'prod',
     prefix: 'wm-prod',
     retainData: true,
-    appUrls: ['https://work-platform.invalid/'],
+    appUrls: [],
     authDomainPrefix: 'gurire-wm-prod',
     // Owner and deputy addresses go here before go-live (open decision in the brief).
     alertEmails: [],

@@ -1528,3 +1528,41 @@
 .mx-link-key {
   width: 190px;
 }
+
+/* People and teams (org admins) */
+.mx-admin-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.mx-admin-form .md-field {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.mx-admin-key {
+  font-family: ui-monospace, monospace;
+  text-transform: uppercase;
+}
+.mx-admin-table tbody tr {
+  cursor: default;
+}
+.mx-admin-name {
+  min-height: 34px;
+  min-width: 160px;
+}
+.mx-admin-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.mx-admin-team {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--divider);
+  background: var(--surface-2);
+}

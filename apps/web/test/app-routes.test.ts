@@ -29,6 +29,7 @@ describe('Midnight addresses', () => {
       { page: 'settings' },
       { page: 'settings', teamId: 'data' },
       { page: 'kit' },
+      { page: 'admin' },
     ]
     for (const r of routes) expect(parseMRoute(hrefFor(r))).toEqual(r)
   })

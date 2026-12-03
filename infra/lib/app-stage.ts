@@ -29,8 +29,8 @@ export class AppStage extends Stage {
       stackName: `${config.prefix}-hosting`,
       config,
       attachmentsBucket: foundation.attachmentsBucket,
-      userPoolId: auth.userPool.userPoolId,
-      userPoolClientId: auth.webClient.userPoolClientId,
+      userPool: auth.userPool,
+      signInDomain: auth.signInDomain,
     })
 
     Tags.of(this).add('env', config.name)

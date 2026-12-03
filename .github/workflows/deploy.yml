@@ -50,6 +50,9 @@ jobs:
       # cdk deploy builds the API image from apps/api/Dockerfile and pushes it itself.
       - name: cdk deploy
         working-directory: infra
+        env:
+          # The person let into an empty database as its first org admin (docs/setup/aws-first-deploy.md).
+          WM_FIRST_ADMIN_EMAIL: ${{ vars.WM_FIRST_ADMIN_EMAIL }}
         run: pnpm exec cdk deploy "${{ github.event.inputs.stage || 'Dev' }}/*" --require-approval never --outputs-file cdk-outputs.json
       - name: Smoke test
         working-directory: infra

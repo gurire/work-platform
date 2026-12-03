@@ -55,6 +55,19 @@ In the GitHub repo, open **Settings**:
 2. **Secrets and variables → Actions → Variables**:
    - `AWS_DEPLOY_ROLE_ARN` = `arn:aws:iam::<ACCOUNT>:role/wm-github-deploy`
    - `AWS_REGION` = `<REGION>`
+   - `WM_FIRST_ADMIN_EMAIL` = your own work email. A new database has nobody in it; this person
+     is added as its first org admin and emailed a temporary password. It is only used while the
+     database is empty, so changing it later does nothing.
+
+## 6. First sign-in
+
+1. The first deploy takes about 20 minutes. When it is green, open the run, open the
+   **cdk deploy** step and find `SiteUrl` near the end. That is the site's address.
+2. Check your inbox for "You are invited to the Work Platform" and open the site.
+3. Sign in with your email and the temporary password, choose your own password, and scan the
+   QR code with an authenticator app (two-step sign-in is required for everyone).
+4. Open **People & teams** at the bottom of the sidebar. Create your first team, add yourself to
+   it, then add people. Each person you add is emailed their own invitation.
 
 From then on, every push to `main` deploys Dev. Deploy Prod from **Actions → Deploy → Run
 workflow → Prod**.

@@ -23,6 +23,8 @@ import { registerActivityRoutes } from './routes/activity.js'
 import { registerLinkRoutes } from './routes/links.js'
 import { registerBulkRoutes } from './routes/bulk.js'
 import { memoryFileStore, type FileStore } from './files.js'
+import { noInviter, type Inviter } from './invites.js'
+import { registerAdminRoutes } from './routes/admin.js'
 
 export interface AppOptions {
   /** Without a database only the health and meta routes exist. */
@@ -35,6 +37,15 @@ export interface AppOptions {
   verifyIdToken?: IdTokenVerifier
   /** Where attachment bytes go. Defaults to memory (tests). */
   files?: FileStore
+  /** Sends sign-in invitations. Without it, adding a person sends nothing. */
+  invite?: Inviter
+  /** What the web app may read before anyone signs in: where to send people to sign in. */
+  publicConfig?: PublicConfig
+}
+
+export interface PublicConfig {
+  /** Cognito managed login; null means development sign-in. */
+  auth: { domain: string; clientId: string } | null
 }
 
 export function buildApp(options: AppOptions = {}): FastifyInstance {
@@ -54,6 +65,10 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       return reply.code(503).send({ status: 'database_unavailable' })
     }
   })
+
+  // The web app asks this first, so one build works in every environment. Nothing secret:
+  // the sign-in address and the public client id are visible to anyone who opens the site.
+  app.get('/config', async () => options.publicConfig ?? { auth: null })
 
   // Placeholder route so web and mobile clients have something real to call.
   app.get('/meta/work-item-kinds', async () => ({ kinds: WORK_ITEM_KINDS }))
@@ -77,6 +92,11 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     registerActivityRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerLinkRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerBulkRoutes(app, { db: options.db, devAuth: options.devAuth === true })
+    registerAdminRoutes(app, {
+      db: options.db,
+      devAuth: options.devAuth === true,
+      invite: options.invite ?? noInviter,
+    })
     registerReviewRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerRecordRoutes(app, { db: options.db, devAuth: options.devAuth === true })
     registerBoardRoutes(app, { db: options.db, devAuth: options.devAuth === true })
