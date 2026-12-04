@@ -1,7 +1,7 @@
 import { Stack, Tags, type StackProps } from 'aws-cdk-lib'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import type { Construct } from 'constructs'
-import { GITHUB_REPO } from './config.js'
+import { GITHUB_REPO, GITHUB_SUBJECT } from './config.js'
 
 /**
  * Account-wide access, deployed once (not per environment):
@@ -28,8 +28,8 @@ export class AccessStack extends Stack {
         StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
         StringLike: {
           'token.actions.githubusercontent.com:sub': [
-            `repo:${GITHUB_REPO}:environment:development`,
-            `repo:${GITHUB_REPO}:environment:production`,
+            `${GITHUB_SUBJECT}:environment:development`,
+            `${GITHUB_SUBJECT}:environment:production`,
           ],
         },
       }),
