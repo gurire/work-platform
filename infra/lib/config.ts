@@ -45,3 +45,11 @@ export const ENVIRONMENTS: Record<EnvName, EnvConfig> = {
 
 /** GitHub repository allowed to deploy through OIDC. */
 export const GITHUB_REPO = 'gurire/work-platform'
+
+/**
+ * The repository as GitHub names it when it asks AWS for access. Repositories created after
+ * 15 July 2026 are identified by name AND permanent number (owner@id/repo@id), so that a
+ * deleted and re-registered name can never pass as this one. The numbers come from
+ * `gh api repos/gurire/work-platform --jq '[.owner.id, .id]'` and never change.
+ */
+export const GITHUB_SUBJECT = 'repo:gurire@38124786/work-platform@1442563883'

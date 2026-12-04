@@ -99,8 +99,8 @@ describe('access stack', () => {
             Condition: Match.objectLike({
               StringLike: {
                 'token.actions.githubusercontent.com:sub': [
-                  'repo:gurire/work-platform:environment:development',
-                  'repo:gurire/work-platform:environment:production',
+                  'repo:gurire@38124786/work-platform@1442563883:environment:development',
+                  'repo:gurire@38124786/work-platform@1442563883:environment:production',
                 ],
               },
             }),

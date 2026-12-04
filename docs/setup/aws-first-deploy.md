@@ -69,5 +69,10 @@ In the GitHub repo, open **Settings**:
 4. Open **People & teams** at the bottom of the sidebar. Create your first team, add yourself to
    it, then add people. Each person you add is emailed their own invitation.
 
+If the deploy stops at "Could not assume role with OIDC", the identity GitHub presents does not
+match the role. `GITHUB_SUBJECT` in `infra/lib/config.ts` must hold the repository's owner and
+repository numbers (`gh api repos/gurire/work-platform --jq '[.owner.id, .id]'`); after changing
+it, run `cdk deploy Access` again.
+
 From then on, every push to `main` deploys Dev. Deploy Prod from **Actions → Deploy → Run
 workflow → Prod**.
