@@ -41,6 +41,11 @@ export interface AppOptions {
   invite?: Inviter
   /** What the web app may read before anyone signs in: where to send people to sign in. */
   publicConfig?: PublicConfig
+  /**
+   * When set, every request except the health check must carry this value in `x-wm-origin`.
+   * CloudFront adds it, so calls that go around CloudFront to the server are refused.
+   */
+  originSecret?: string
 }
 
 export interface PublicConfig {
@@ -55,7 +60,19 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     ajv: { customOptions: { removeAdditional: false } },
   })
 
-  // The load balancer and downtime alerts call this; it fails when the database does not answer.
+  const originSecret = options.originSecret
+  if (originSecret) {
+    app.addHook('onRequest', async (request, reply) => {
+      // The server checks its own health without going through CloudFront.
+      if (request.url === '/health') return
+      if (request.headers['x-wm-origin'] !== originSecret) {
+        return reply.code(403).send({ error: 'forbidden' })
+      }
+    })
+  }
+
+  // The deploy's smoke test and the server's own check call this; it fails when the database
+  // does not answer.
   app.get('/health', async (_request, reply) => {
     if (!options.db) return { status: 'ok' }
     try {

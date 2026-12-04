@@ -89,6 +89,25 @@ describe('sign-in settings for the web app', () => {
   })
 })
 
+describe('requests that go around CloudFront', () => {
+  it('are refused when an origin secret is set, except the health check', async () => {
+    const guarded = buildApp({
+      db,
+      devAuth: true,
+      files: memoryFileStore(),
+      originSecret: 's3cret',
+    })
+    await guarded.ready()
+    const get = (url: string, headers: Record<string, string> = {}) =>
+      guarded.inject({ method: 'GET', url, headers })
+    expect((await get('/config')).statusCode).toBe(403)
+    expect((await get('/config', { 'x-wm-origin': 'wrong' })).statusCode).toBe(403)
+    expect((await get('/config', { 'x-wm-origin': 's3cret' })).statusCode).toBe(200)
+    expect((await get('/health')).statusCode).toBe(200)
+    await guarded.close()
+  })
+})
+
 describe('people and teams', () => {
   let benId = ''
 
