@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 # The API image. Build from the repo root:  docker build -f apps/api/Dockerfile -t wp-api .
 # Built and pushed only by .github/workflows/deploy.yml.
-FROM node:22-slim AS build
+# The build stage runs on the build machine's own processor; its output is plain JavaScript,
+# so the final stage can be for another processor (the server is ARM) without emulation.
+FROM --platform=$BUILDPLATFORM node:22-slim AS build
 WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
@@ -17,8 +19,8 @@ FROM node:22-slim
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out /app
-# RDS certificates are signed by Amazon's RDS authority, which Node does not trust by default.
-# The API checks the database certificate (rejectUnauthorized), so add AWS's published bundle.
+# Only needed with a managed (RDS) database: its certificates are signed by Amazon's RDS
+# authority, which Node does not trust by default. Harmless otherwise.
 ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /app/rds-ca.pem
 ENV NODE_EXTRA_CA_CERTS=/app/rds-ca.pem
 USER node

@@ -58,5 +58,6 @@ jobs:
         working-directory: infra
         run: |
           url=$(node -e "const o=require('./cdk-outputs.json'); for (const s of Object.values(o)) if (s.SiteUrl) console.log(s.SiteUrl)")
-          for i in $(seq 1 20); do curl -fsS "${url}api/health" && exit 0; sleep 15; done
+          # A brand-new server installs Docker and pulls two images before it answers.
+          for i in $(seq 1 60); do curl -fsS "${url}api/health" && exit 0; sleep 15; done
           echo "::error::${url}api/health did not answer"; exit 1

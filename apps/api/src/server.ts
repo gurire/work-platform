@@ -82,6 +82,7 @@ async function main(): Promise<void> {
     ...(verifyIdToken ? { verifyIdToken } : {}),
     files,
     invite,
+    ...(process.env['WM_ORIGIN_SECRET'] ? { originSecret: process.env['WM_ORIGIN_SECRET'] } : {}),
     publicConfig: {
       auth:
         cognitoDomain && clientId ? { domain: cognitoDomain.replace(/\/$/, ''), clientId } : null,

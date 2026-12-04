@@ -70,11 +70,8 @@ describe('auth stack (specs/sign-in.md)', () => {
     })
   })
 
-  it('tells the API where sign-in lives and lets it send invitations, nothing more', () => {
+  it('lets the server send invitations in Cognito, nothing more', () => {
     const t = hosting('dev')
-    const defs = JSON.stringify(t.findResources('AWS::ECS::TaskDefinition'))
-    for (const name of ['COGNITO_USER_POOL_ID', 'COGNITO_CLIENT_ID', 'COGNITO_DOMAIN'])
-      expect(defs).toContain(`"Name":"${name}"`)
     const policies = JSON.stringify(t.findResources('AWS::IAM::Policy'))
     expect(policies).toContain('cognito-idp:AdminCreateUser')
     expect(policies).not.toContain('cognito-idp:*')
@@ -133,28 +130,63 @@ function hosting(name: 'dev' | 'prod') {
   return Template.fromStack(stage.node.findChild('Hosting') as Stack)
 }
 
-describe('hosting stack', () => {
-  it('keeps the database private, encrypted and backed up for 14 days in prod', () => {
+describe('hosting stack (docs/adr/0009-one-small-server.md)', () => {
+  it('runs on one small server and nothing that bills by the hour besides it', () => {
     const t = hosting('prod')
-    t.hasResourceProperties('AWS::RDS::DBInstance', {
-      PubliclyAccessible: false,
-      StorageEncrypted: true,
-      BackupRetentionPeriod: 14,
-      DeletionProtection: true,
-      Engine: 'postgres',
+    t.resourceCountIs('AWS::EC2::Instance', 1)
+    t.hasResourceProperties('AWS::EC2::Instance', { InstanceType: 't4g.micro' })
+    for (const type of [
+      'AWS::RDS::DBInstance',
+      'AWS::ElasticLoadBalancingV2::LoadBalancer',
+      'AWS::ECS::Service',
+      'AWS::EC2::NatGateway',
+    ])
+      t.resourceCountIs(type, 0)
+  })
+
+  it('keeps the database on its own encrypted disk, which prod never deletes', () => {
+    const prod = hosting('prod')
+    prod.hasResourceProperties('AWS::EC2::Volume', { Encrypted: true, VolumeType: 'gp3' })
+    expect(JSON.stringify(prod.findResources('AWS::EC2::Volume'))).toContain('"Retain"')
+    expect(JSON.stringify(hosting('dev').findResources('AWS::EC2::Volume'))).toContain('"Delete"')
+  })
+
+  it('backs up nightly to a private bucket and keeps 30 days in prod', () => {
+    const t = hosting('prod')
+    t.hasResourceProperties('AWS::S3::Bucket', {
+      LifecycleConfiguration: {
+        Rules: [Match.objectLike({ ExpirationInDays: 30, Status: 'Enabled' })],
+      },
+      PublicAccessBlockConfiguration: Match.objectLike({
+        BlockPublicAcls: true,
+        RestrictPublicBuckets: true,
+      }),
     })
+    const script = JSON.stringify(t.findResources('AWS::EC2::Instance'))
+    expect(script).toContain('pg_dump')
+    expect(script).toContain('wm-backup.timer')
   })
 
-  it('runs the API on Fargate with database secrets, never plain passwords', () => {
+  it('never puts a database password in the template', () => {
+    const t = JSON.stringify(hosting('dev').toJSON())
+    // The password is made on the server at first start (openssl) and stays there.
+    expect(t).toContain('openssl rand')
+    expect(t).not.toMatch(/POSTGRES_PASSWORD=[A-Za-z0-9]/)
+    expect(t).not.toContain('SecretString')
+  })
+
+  it('opens only the API port, with no SSH', () => {
     const t = hosting('dev')
-    const defs = JSON.stringify(t.findResources('AWS::ECS::TaskDefinition'))
-    expect(defs).toContain('DATABASE_PASSWORD')
-    expect(defs).toContain('"Secrets"')
-    expect(defs).not.toMatch(/"Name":"DATABASE_PASSWORD","Value"/)
-    t.resourceCountIs('AWS::ECS::Service', 1)
+    const groups = Object.values(t.findResources('AWS::EC2::SecurityGroup')) as {
+      Properties: { SecurityGroupIngress?: { FromPort: number; ToPort: number }[] }
+    }[]
+    const ports = groups
+      .flatMap((g) => g.Properties.SecurityGroupIngress ?? [])
+      .map((r) => r.FromPort)
+    expect(ports).toEqual([3000])
   })
 
-  it('serves the site over HTTPS and sends /api to the API', () => {
+  it('serves the site over HTTPS and sends /api to the server with the origin header', () => {
     const t = hosting('dev')
     t.hasResourceProperties('AWS::CloudFront::Distribution', {
       DistributionConfig: Match.objectLike({
@@ -162,14 +194,36 @@ describe('hosting stack', () => {
         CacheBehaviors: Match.arrayWith([
           Match.objectLike({ PathPattern: '/api/*', ViewerProtocolPolicy: 'https-only' }),
         ]),
+        Origins: Match.arrayWith([
+          Match.objectLike({
+            CustomOriginConfig: Match.objectLike({
+              HTTPPort: 3000,
+              OriginProtocolPolicy: 'http-only',
+            }),
+            OriginCustomHeaders: [Match.objectLike({ HeaderName: 'x-wm-origin' })],
+          }),
+        ]),
       }),
     })
   })
 
-  it('alarms when the API stops answering', () => {
+  it('tells the server which release to run through a parameter it may read', () => {
+    const t = hosting('dev')
+    t.hasResourceProperties('AWS::SSM::Parameter', { Name: '/wm-dev/release', Type: 'String' })
+    const release = JSON.stringify(t.findResources('AWS::SSM::Parameter'))
+    for (const name of [
+      'COGNITO_USER_POOL_ID',
+      'COGNITO_CLIENT_ID',
+      'COGNITO_DOMAIN',
+      'WM_ORIGIN_SECRET',
+    ])
+      expect(release).toContain(name)
+  })
+
+  it('alarms when the server stops answering', () => {
     hosting('prod').hasResourceProperties('AWS::CloudWatch::Alarm', {
-      MetricName: 'HealthyHostCount',
-      ComparisonOperator: 'LessThanThreshold',
+      MetricName: 'StatusCheckFailed',
+      Namespace: 'AWS/EC2',
     })
   })
 })
