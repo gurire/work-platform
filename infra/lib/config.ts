@@ -9,7 +9,10 @@ export interface EnvConfig {
   readonly name: EnvName
   /** Prefix for physical resource names, e.g. "wm-dev". */
   readonly prefix: string
-  /** Dev data is disposable; prod data is retained when a stack is deleted. */
+  /**
+   * Keep the data disk, uploaded files, accounts and 30 days of backups when a stack is deleted.
+   * True for both: dev is the copy people actually work in until a separate prod exists.
+   */
   readonly retainData: boolean
   /**
    * Extra addresses of the web app for sign-in redirects (specs/sign-in.md), each ending in
@@ -27,7 +30,7 @@ export const ENVIRONMENTS: Record<EnvName, EnvConfig> = {
   dev: {
     name: 'dev',
     prefix: 'wm-dev',
-    retainData: false,
+    retainData: true,
     appUrls: ['http://localhost:5173/'],
     authDomainPrefix: 'gurire-wm-dev',
     alertEmails: ['rithwik.gunnuthula@otsi.co.in'],

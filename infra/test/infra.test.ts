@@ -28,11 +28,12 @@ describe('foundation stack', () => {
     }
   })
 
-  it('retains prod data and lets dev data be deleted', () => {
-    expect(JSON.stringify(foundation('prod').findResources('AWS::S3::Bucket'))).toContain(
-      '"Retain"',
-    )
-    foundation('dev').resourceCountIs('Custom::S3AutoDeleteObjects', 1)
+  it('retains uploaded files in both envs if the stack is deleted', () => {
+    for (const name of ['dev', 'prod'] as const) {
+      const t = foundation(name)
+      expect(JSON.stringify(t.findResources('AWS::S3::Bucket'))).toContain('"Retain"')
+      t.resourceCountIs('Custom::S3AutoDeleteObjects', 0)
+    }
   })
 })
 
@@ -77,13 +78,12 @@ describe('auth stack (specs/sign-in.md)', () => {
     expect(policies).not.toContain('cognito-idp:*')
   })
 
-  it('keeps prod accounts if the stack is deleted, and lets dev go', () => {
-    const prod = JSON.stringify(auth('prod').findResources('AWS::Cognito::UserPool'))
-    expect(prod).toContain('"Retain"')
-    expect(prod).toContain('"DeletionProtection":"ACTIVE"')
-    expect(JSON.stringify(auth('dev').findResources('AWS::Cognito::UserPool'))).toContain(
-      '"Delete"',
-    )
+  it('keeps accounts in both envs if the stack is deleted', () => {
+    for (const name of ['dev', 'prod'] as const) {
+      const pool = JSON.stringify(auth(name).findResources('AWS::Cognito::UserPool'))
+      expect(pool).toContain('"Retain"')
+      expect(pool).toContain('"DeletionProtection":"ACTIVE"')
+    }
   })
 })
 
@@ -144,11 +144,15 @@ describe('hosting stack (docs/adr/0009-one-small-server.md)', () => {
       t.resourceCountIs(type, 0)
   })
 
-  it('keeps the database on its own encrypted disk, which prod never deletes', () => {
-    const prod = hosting('prod')
-    prod.hasResourceProperties('AWS::EC2::Volume', { Encrypted: true, VolumeType: 'gp3' })
-    expect(JSON.stringify(prod.findResources('AWS::EC2::Volume'))).toContain('"Retain"')
-    expect(JSON.stringify(hosting('dev').findResources('AWS::EC2::Volume'))).toContain('"Delete"')
+  it('keeps the database on its own encrypted disk, which is never deleted with the stack', () => {
+    for (const name of ['dev', 'prod'] as const) {
+      const t = hosting(name)
+      t.hasResourceProperties('AWS::EC2::Volume', { Encrypted: true, VolumeType: 'gp3' })
+      expect(JSON.stringify(t.findResources('AWS::EC2::Volume'))).toContain('"Retain"')
+      t.hasResourceProperties('AWS::S3::Bucket', {
+        LifecycleConfiguration: { Rules: [{ ExpirationInDays: 30, Status: 'Enabled' }] },
+      })
+    }
   })
 
   it('backs up nightly to a private bucket and keeps 30 days in prod', () => {

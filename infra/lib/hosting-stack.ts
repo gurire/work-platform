@@ -65,7 +65,7 @@ export class HostingStack extends Stack {
       removalPolicy: keep ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     })
 
-    // Nightly database dumps. Prod keeps 30 days; restore steps are in docs/runbook.md.
+    // Nightly database dumps, kept 30 days; restore steps are in docs/runbook.md.
     const backups = new s3.Bucket(this, 'Backups', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,

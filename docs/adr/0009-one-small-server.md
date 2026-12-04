@@ -18,7 +18,7 @@ Run the API and PostgreSQL side by side on one small server (EC2 `t4g.micro`), w
 - CloudFront calling the server directly for `/api/*`, with a header the API checks, so there
   is no load balancer;
 - the database on its own encrypted disk that outlives the server;
-- a nightly database dump to S3, kept 30 days in Prod;
+- a nightly database dump to S3, kept 30 days;
 - the server pulling its own updates: each deploy writes a release note, and the server reads
   it every minute. Nothing outside needs a way into the server;
 - sign-in (Cognito), file storage (S3) and the deploy pipeline unchanged.

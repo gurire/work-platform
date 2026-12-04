@@ -13,7 +13,8 @@ Each stage has its own resources, a `wm-<env>-` name prefix and an `env` tag.
 - Deploys run only in GitHub Actions through OIDC (`wm-github-deploy`), with no stored keys.
   Prod needs a manual run through the `production` GitHub environment.
 - `.claude/settings.json` blocks `cdk deploy` and `cdk destroy` in Claude sessions.
-- Prod buckets and databases are retained if a stack is deleted. Dev data is disposable.
+- Buckets, the data disk and accounts are retained if a stack is deleted, in Dev as well as Prod:
+  since December 2026 Dev is the copy people work in, until a separate Prod is set up.
 - Budget alarms per `env` tag (set up in the AWS console; see the first-deploy guide).
 
 ## Consequences

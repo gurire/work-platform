@@ -8,16 +8,16 @@ from a Claude session.
 
 The platform runs on one small server (`docs/adr/0009-one-small-server.md`).
 
-| Piece    | Where                                                        | Name                                         |
-| -------- | ------------------------------------------------------------ | -------------------------------------------- |
-| Web app  | S3 bucket behind CloudFront                                  | stack `wm-<env>-hosting`, output `SiteUrl`   |
-| API      | A container on the server (EC2 `t4g.micro`, 1 GB)            | container `wm-api`; server id in `ServerId`  |
-| Database | PostgreSQL 16 in a container on the same server              | container `wm-db`, data on its own 8 GB disk |
-| Backups  | Nightly database dump to S3, kept 30 days in Prod (7 in Dev) | output `BackupsBucket`, folder `daily/`      |
-| Files    | S3 attachments bucket (Foundation stack)                     | env `WM_FILES_BUCKET`                        |
-| Sign-in  | Cognito (Auth stack)                                         |                                              |
-| Logs     | On the server, the last 30 MB per container                  | `docker logs wm-api`, `docker logs wm-db`    |
-| Alerts   | SNS topic emailing `alertEmails` in `infra/lib/config.ts`    | alarm `ServerDown`                           |
+| Piece    | Where                                                     | Name                                         |
+| -------- | --------------------------------------------------------- | -------------------------------------------- |
+| Web app  | S3 bucket behind CloudFront                               | stack `wm-<env>-hosting`, output `SiteUrl`   |
+| API      | A container on the server (EC2 `t4g.micro`, 1 GB)         | container `wm-api`; server id in `ServerId`  |
+| Database | PostgreSQL 16 in a container on the same server           | container `wm-db`, data on its own 8 GB disk |
+| Backups  | Nightly database dump to S3, kept 30 days                 | output `BackupsBucket`, folder `daily/`      |
+| Files    | S3 attachments bucket (Foundation stack)                  | env `WM_FILES_BUCKET`                        |
+| Sign-in  | Cognito (Auth stack)                                      |                                              |
+| Logs     | On the server, the last 30 MB per container               | `docker logs wm-api`, `docker logs wm-db`    |
+| Alerts   | SNS topic emailing `alertEmails` in `infra/lib/config.ts` | alarm `ServerDown`                           |
 
 `/api/*` on the site goes to the API (CloudFront strips the `/api`); everything else is the web
 app. Live updates use a WebSocket at `/api/live`.
@@ -114,7 +114,7 @@ newer schema. Never write a migration that the previous version cannot run again
 ## Backups
 
 1. **Nightly dump**: at 02:00 India time the server writes a full dump to
-   `s3://<BackupsBucket>/daily/<date>.dump`. Prod keeps 30 days.
+   `s3://<BackupsBucket>/daily/<date>.dump`. Kept 30 days.
 2. **Export**: an org admin can download everything from `GET /api/core/export` (JSON, all
    tables) or `GET /api/core/export?format=csv` (work items, opens in Excel). Take one before any
    risky change and once a month as an offline copy.
