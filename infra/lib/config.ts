@@ -30,7 +30,7 @@ export const ENVIRONMENTS: Record<EnvName, EnvConfig> = {
     retainData: false,
     appUrls: ['http://localhost:5173/'],
     authDomainPrefix: 'gurire-wm-dev',
-    alertEmails: [],
+    alertEmails: ['rithwik.gunnuthula@otsi.co.in'],
   },
   prod: {
     name: 'prod',
@@ -38,8 +38,8 @@ export const ENVIRONMENTS: Record<EnvName, EnvConfig> = {
     retainData: true,
     appUrls: [],
     authDomainPrefix: 'gurire-wm-prod',
-    // Owner and deputy addresses go here before go-live (open decision in the brief).
-    alertEmails: [],
+    // The owner for now; add a named deputy before go-live (open decision in the brief).
+    alertEmails: ['rithwik.gunnuthula@otsi.co.in'],
   },
 }
 
