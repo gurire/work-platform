@@ -41,8 +41,9 @@ export function registerActivityRoutes(
       field: string
       before: unknown
       after: unknown
+      source: string | null
     }>(
-      'SELECT seq, at, actor_id, field, before, after FROM item_events WHERE item_id = $1 ORDER BY seq',
+      'SELECT seq, at, actor_id, field, before, after, source FROM item_events WHERE item_id = $1 ORDER BY seq',
       [item.id],
     )
     const moves = await db.query<{
@@ -66,7 +67,11 @@ export function registerActivityRoutes(
     )
     // Names for the things an event points at, so the page does not have to look them up.
     const fieldKeys = [
-      ...new Set(events.filter((e) => e.field.startsWith('field:')).map((e) => e.field.slice(6))),
+      ...new Set(
+        events
+          .filter((e) => !e.source && e.field.startsWith('field:'))
+          .map((e) => e.field.slice(6)),
+      ),
     ]
     const defs = fieldKeys.length
       ? await db.query<{ key: string; label: string; type: FieldType }>(
@@ -77,7 +82,7 @@ export function registerActivityRoutes(
       : []
     const fieldOf = new Map(defs.map((d) => [d.key, d]))
     const milestoneIds = events
-      .filter((e) => e.field === 'milestone')
+      .filter((e) => !e.source && e.field === 'milestone')
       .flatMap((e) => [e.before, e.after])
       .filter((v): v is string => typeof v === 'string')
     const milestones = milestoneIds.length
@@ -99,6 +104,8 @@ export function registerActivityRoutes(
       after?: unknown
       moveKind?: string
       reason?: string | null
+      /** History brought in from another tool: shown as it was written there, read-only. */
+      imported?: boolean
     }
     const entries: Entry[] = [
       { id: 'created', at: iso(item.created_at), actorId: item.created_by, kind: 'created' },
@@ -118,6 +125,21 @@ export function registerActivityRoutes(
       })
     })
     for (const e of events) {
+      if (e.source) {
+        // The other tool's own field name and values, as text: never read as one of our fields.
+        entries.push({
+          id: `event-${e.seq}`,
+          at: iso(e.at),
+          actorId: e.actor_id,
+          kind: 'changed',
+          field: `imported:${e.field}`,
+          label: e.field.charAt(0).toUpperCase() + e.field.slice(1),
+          before: e.before,
+          after: e.after,
+          imported: true,
+        })
+        continue
+      }
       const def = e.field.startsWith('field:') ? fieldOf.get(e.field.slice(6)) : undefined
       entries.push({
         id: `event-${e.seq}`,

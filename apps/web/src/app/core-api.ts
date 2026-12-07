@@ -104,6 +104,9 @@ export interface CoreField {
 export interface Person {
   id: string
   name: string
+  /** A name on imported things: not an account, never offered as an owner or a mention. */
+  placeholder?: boolean
+  former?: boolean
 }
 
 export interface Workflow {
@@ -749,6 +752,43 @@ export interface ActivityEntry {
   after?: unknown
   moveKind?: string
   reason?: string | null
+  /** History brought in from another tool, shown as it was written there. */
+  imported?: boolean
+}
+
+export interface ImportedInfo {
+  source: string | null
+  details: {
+    type: string | null
+    priority: string | null
+    resolution: string | null
+    resolvedAt: string | null
+    statusThere: string | null
+    reporterId: string | null
+    watchers: number | null
+    parentNotImported: string | null
+  } | null
+  formerKeys: string[]
+  external: {
+    system: string
+    id: string
+    url: string | null
+    status: string | null
+    present: boolean | null
+    matchedBy: string | null
+  }[]
+  worklogs: {
+    id: string
+    authorId: string | null
+    startedAt: string
+    minutes: number
+    note: string | null
+  }[]
+  totalMinutes: number
+}
+
+export const importedApi = {
+  get: (itemId: string) => request<ImportedInfo>(`/core/items/${enc(itemId)}/imported`),
 }
 
 export const activityApi = {

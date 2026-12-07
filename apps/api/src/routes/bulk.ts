@@ -68,7 +68,9 @@ export function registerBulkRoutes(
       if (!principal) return reply.code(401).send({ error: 'unauthenticated' })
       const { ids, set } = request.body
       if (set.assigneeId) {
-        const [user] = await db.query('SELECT 1 FROM users WHERE id = $1', [set.assigneeId])
+        const [user] = await db.query("SELECT 1 FROM users WHERE id = $1 AND kind = 'person'", [
+          set.assigneeId,
+        ])
         if (!user) return reply.code(400).send({ error: 'unknown_assignee' })
       }
       const tidy = (labels: string[] | undefined) => [

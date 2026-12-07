@@ -611,7 +611,11 @@ export function registerItemRoutes(app: FastifyInstance, { db, devAuth }: ItemRo
       let nextOwner = row.assignee_id
       if (assigneeId !== undefined) {
         if (assigneeId !== null) {
-          const users = await db.query('SELECT 1 FROM users WHERE id = $1', [assigneeId])
+          // A placeholder (a name on imported items) keeps what it owns but is given nothing new.
+          const users = await db.query(
+            "SELECT 1 FROM users WHERE id = $1 AND (kind = 'person' OR id = $2)",
+            [assigneeId, row.assignee_id],
+          )
           if (users.length === 0) return reply.code(400).send({ error: 'unknown_assignee' })
         }
         nextOwner = assigneeId

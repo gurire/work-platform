@@ -29,7 +29,7 @@ export function registerPeopleRoutes(
     )
     const users = await sql
       .selectFrom('users')
-      .select(['id', 'name', 'org_role'])
+      .select(['id', 'name', 'org_role', 'kind', 'former'])
       .orderBy('name')
       .execute()
     const members = await sql
@@ -42,6 +42,8 @@ export function registerPeopleRoutes(
         id: user.id,
         name: user.name,
         orgRole: user.org_role,
+        // A placeholder is a name on imported things: never offered as an owner or a mention.
+        ...(user.kind === 'placeholder' ? { placeholder: true, former: user.former } : {}),
         teams: members
           .filter((m) => m.user_id === user.id && visible.has(m.team_id))
           .map((m) => ({ teamId: m.team_id, role: m.role })),

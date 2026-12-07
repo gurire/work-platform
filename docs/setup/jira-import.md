@@ -31,16 +31,26 @@ are findings, with a count each. Send the lines it printed (not the report file)
 
 ## 2. Staging import on this machine
 
+The staging database and files go in a folder **outside** this repository, so no bundle data ever
+sits inside it. Set the two folders once per PowerShell window; every command after that uses them:
+
+```
+$env:WM_DATA_DIR = "E:\Applications\work-platform-staging\db"
+$env:WM_FILES_DIR = "E:\Applications\work-platform-staging\files"
+```
+
+Then:
+
 ```
 pnpm jira-import --bundle "<path to Import_Bundle>" --apply --batch staging-1
 pnpm jira-import --bundle "<path to Import_Bundle>" --verify --check-files
 pnpm dev
 ```
 
-The first command imports into the local database (`apps/api/.data/pglite`) and copies attachments
-to `apps/api/.data/files`. The second runs the acceptance checks and should end with
-`Verified: everything matches.` Then look at the three teams in the app at the address `pnpm dev`
-prints.
+The first command imports into the staging database and copies the attachments. The second runs
+the acceptance checks and should end with `Verified: everything matches.` The third starts the app
+with the same folders; it adds the usual sample people so you can sign in, beside the three
+imported teams. Open the address it prints.
 
 To undo it:
 
@@ -48,7 +58,8 @@ To undo it:
 pnpm jira-import --remove-batch staging-1
 ```
 
-Add `--force` if you changed imported items in the app and still want them removed.
+Add `--force` if you changed imported items in the app and still want them removed. To start
+completely clean, stop the app and delete the `work-platform-staging` folder.
 
 ## 3. The live import
 

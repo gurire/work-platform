@@ -176,7 +176,7 @@ export function registerViewRoutes(
         [monday, weeks, teams.map((t) => t.id)],
       )
       const people = await db.query<{ id: string; name: string }>(
-        'SELECT id, name FROM users ORDER BY name',
+        "SELECT id, name FROM users WHERE kind = 'person' ORDER BY name",
       )
       const members = await db.query<{ user_id: string; team_id: string }>(
         'SELECT user_id, team_id FROM team_members WHERE team_id = ANY($1)',
@@ -261,7 +261,7 @@ export function registerViewRoutes(
       [teamIds],
     )
     const people = await db.query<{ id: string; name: string }>(
-      'SELECT id, name FROM users ORDER BY name',
+      "SELECT id, name FROM users WHERE kind = 'person' ORDER BY name",
     )
     const [stuckCount] = await db.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM work_items w JOIN stage_history h ON h.item_id = w.id AND h.left_at IS NULL

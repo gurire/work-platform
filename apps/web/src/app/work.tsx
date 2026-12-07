@@ -18,6 +18,7 @@ import { DecisionsPanel, FreshMark, NextStep } from './commit'
 import { ItemFields } from './fields'
 import { ActivityPanel } from './activity'
 import { LinksPanel } from './links'
+import { ImportedPanel } from './imported'
 import { coreApi, type CoreItem, type CoreTeam, type Workflow } from './core-api'
 import { nameOf, useAppData, useLoad } from './data'
 import { hrefFor } from './routes'
@@ -390,6 +391,7 @@ export function ItemDetail({ itemId, onClose, onChanged, fullPage = false }: Ite
         <p className="md-meta">This is a sub-item; it follows its parent’s project.</p>
       )}
       <LinksPanel item={item} />
+      <ImportedPanel itemId={item.id} />
       <Description item={item} canEdit={team?.canCreate ?? false} />
       <Tabs
         label="Item activity"

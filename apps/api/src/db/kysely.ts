@@ -9,6 +9,8 @@ export interface UsersTable {
   id: string
   name: string
   org_role: 'org_admin' | 'member' | 'viewer'
+  kind: Generated<'person' | 'placeholder'>
+  former: Generated<boolean>
 }
 
 export interface TeamsTable {

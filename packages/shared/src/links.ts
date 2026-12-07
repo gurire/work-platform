@@ -2,7 +2,13 @@
  * Typed links between items (specs/items-list.md, DRAFT). A link is stored once, from one item
  * to another; the other item shows the same link read backwards.
  */
-export const LINK_KINDS = ['relates_to', 'duplicate_of', 'split_into', 'merged_into'] as const
+export const LINK_KINDS = [
+  'relates_to',
+  'duplicate_of',
+  'split_into',
+  'merged_into',
+  'blocks',
+] as const
 export type LinkKind = (typeof LINK_KINDS)[number]
 
 /** How a link reads from the item it starts at, and from the item it points to. */
@@ -11,6 +17,7 @@ export const LINK_LABEL: Record<LinkKind, { out: string; in: string }> = {
   duplicate_of: { out: 'Duplicate of', in: 'Duplicated by' },
   split_into: { out: 'Split into', in: 'Split from' },
   merged_into: { out: 'Merged into', in: 'Merged from' },
+  blocks: { out: 'Blocks', in: 'Blocked by' },
 }
 
 /** "Relates to" means the same both ways, so one link in either direction is enough. */
