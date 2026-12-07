@@ -229,10 +229,16 @@ export function registerCoreRoutes(
     const principal = await principalOr401(request, reply)
     if (!principal) return
     const teamIds = await visibleTeamIds(principal)
-    const [item] = await itemsWhere('(w.id = $1 OR w.key = $1) AND w.team_id = ANY($2)', [
+    let [item] = await itemsWhere('(w.id = $1 OR w.key = $1) AND w.team_id = ANY($2)', [
       request.params.id,
       teamIds,
     ])
+    // A former key (an item renamed in the tool it came from) opens the item it became.
+    if (!item)
+      [item] = await itemsWhere(
+        'w.id = (SELECT a.item_id FROM item_key_aliases a WHERE a.key = upper($1)) AND w.team_id = ANY($2)',
+        [request.params.id, teamIds],
+      )
     if (!item) return reply.code(404).send({ error: 'not_found' })
     return { item, subItems: await itemsWhere('w.parent_id = $1', [item.id]) }
   })

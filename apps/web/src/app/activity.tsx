@@ -56,6 +56,15 @@ export function ActivityPanel({ itemId }: { itemId: string }) {
     if (value === null || value === undefined || value === '') return null
     const type: FieldType | undefined = entry.type
     const field = entry.field ?? ''
+    // Imported history is the other tool's own text: shown as written, shortened when long.
+    if (entry.imported) {
+      const text = String(value)
+      return text.length > 280 ? (
+        <span title={text.slice(0, 2000)}>{text.slice(0, 280)}…</span>
+      ) : (
+        text
+      )
+    }
     if (field === 'owner' || field === 'waiting_on' || type === 'person')
       return nameOf(people, String(value))
     if (field === 'priority') {
@@ -124,6 +133,7 @@ export function ActivityPanel({ itemId }: { itemId: string }) {
                   : entry.kind === 'changed'
                     ? change(show(entry, entry.before), show(entry, entry.after))
                     : null}
+                {entry.imported ? <span className="md-meta">Imported history</span> : null}
                 {entry.kind === 'moved' && entry.moveKind && MOVE_NOTE[entry.moveKind] ? (
                   <span className="md-meta">
                     {MOVE_NOTE[entry.moveKind]}

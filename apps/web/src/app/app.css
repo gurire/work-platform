@@ -1566,3 +1566,42 @@
   border: 1px solid var(--divider);
   background: var(--surface-2);
 }
+
+/* What an imported item brought with it (specs/import.md). */
+.mx-imported {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.mx-imported-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+}
+.mx-imported-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mx-imported-log summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.mx-imported-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.mx-imported-table th,
+.mx-imported-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  vertical-align: middle;
+}
+.mx-imported-table .mx-center {
+  text-align: center;
+}

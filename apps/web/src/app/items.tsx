@@ -291,7 +291,7 @@ const KEY_IN_TEXT = /[A-Za-z]{2,6}-\d+/g
 type MenuName = string | null
 
 export function ItemsPage({ query }: { query: string }) {
-  const { teams, people, projects, refresh } = useAppData()
+  const { teams, people, everyone, projects, refresh } = useAppData()
   const filters = useMemo(() => parseItemFilters(query), [query])
   const canonical = itemFiltersToQuery(filters)
   const loaded = useLoad(() => listApi.items(canonical), canonical)
@@ -392,7 +392,8 @@ export function ItemsPage({ query }: { query: string }) {
   const ownerOptions = used(
     [
       withCount('owner')(FILTER_NONE, 'No owner'),
-      ...people.map((p) => withCount('owner')(p.id, p.name)),
+      // Placeholders too: imported items are owned by them. Only names with items are shown.
+      ...everyone.map((p) => withCount('owner')(p.id, p.name)),
     ],
     filters.owner,
   )

@@ -67,7 +67,8 @@ export function registerListRoutes(
     let search = ''
     if (filters.q) {
       params.push(`%${likeEscape(filters.q)}%`)
-      search = ` AND (w.title ILIKE $2 OR w.key ILIKE $2 OR w.description ILIKE $2)`
+      search = ` AND (w.title ILIKE $2 OR w.key ILIKE $2 OR w.description ILIKE $2
+        OR EXISTS (SELECT 1 FROM item_key_aliases a WHERE a.item_id = w.id AND a.key ILIKE $2))`
     }
     const light = await db.query<LightRow>(
       `SELECT w.id, w.key, w.title, w.team_id, s.stage_type, w.assignee_id,

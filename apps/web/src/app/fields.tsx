@@ -19,6 +19,13 @@ const dayMonth = (iso: string) =>
 
 /** A link shown by its site and the end of its path; the full address is the tooltip. */
 export function ShortLink({ url, max = 34 }: { url: string; max?: number }) {
+  // Only web addresses become links. Anything else (an imported note in a link field) is text.
+  if (!/^https?:\/\/\S+$/i.test(url.trim()))
+    return (
+      <span className="mx-cf-text" title={url}>
+        {url}
+      </span>
+    )
   return (
     <a
       className="mx-cf-link"

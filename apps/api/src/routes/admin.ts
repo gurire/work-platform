@@ -50,7 +50,7 @@ export function registerAdminRoutes(
       signed_in: boolean
     }>(
       `SELECT id, name, email, org_role, auth_subject IS NOT NULL AS signed_in
-       FROM users ORDER BY lower(name)`,
+       FROM users WHERE kind = 'person' ORDER BY lower(name)`,
     )
     const members = await db.query<{ user_id: string; team_id: string; role: TeamRole }>(
       'SELECT user_id, team_id, role FROM team_members ORDER BY team_id',

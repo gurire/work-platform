@@ -19,7 +19,10 @@ import {
 
 interface AppData {
   me: (Person & { teams: Record<string, string>; orgRole: string }) | null
+  /** Real people: the ones a picker may offer. */
   people: Person[]
+  /** Real people and placeholders (names on imported things). */
+  everyone: Person[]
   teams: CoreTeam[]
   projects: CoreProject[]
   error: string | null
@@ -36,6 +39,7 @@ interface AppData {
 const Ctx = createContext<AppData>({
   me: null,
   people: [],
+  everyone: [],
   teams: [],
   projects: [],
   error: null,
@@ -51,10 +55,11 @@ const Ctx = createContext<AppData>({
 /** Teams, projects and people, loaded once, kept fresh by the live channel, and shared. */
 export function DataProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<
-    Pick<AppData, 'me' | 'people' | 'teams' | 'projects' | 'error' | 'loading'>
+    Pick<AppData, 'me' | 'people' | 'everyone' | 'teams' | 'projects' | 'error' | 'loading'>
   >({
     me: null,
     people: [],
+    everyone: [],
     teams: [],
     projects: [],
     error: null,
@@ -78,9 +83,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       coreApi.teams(),
       coreApi.projects(),
     ])
-      .then(([me, people, teams, projects]) =>
-        setState({ me, people, teams, projects, error: null, loading: false }),
-      )
+      .then(([me, everyone, teams, projects]) => {
+        // Names of everyone, placeholders included, for showing who did what. The shared
+        // `people` list is real people only, so no picker ever offers a placeholder.
+        NAMES = new Map(everyone.map((p) => [p.id, p.name]))
+        const people = everyone.filter((p) => !p.placeholder)
+        setState({ me, people, everyone, teams, projects, error: null, loading: false })
+      })
       .catch((e: unknown) =>
         setState((s) => ({
           ...s,
@@ -207,9 +216,12 @@ export function useLoad<T>(
   return { data, error, reload: () => setTick((t) => t + 1) }
 }
 
+/** Every name the server knows, placeholders included. Filled when the app's data loads. */
+let NAMES = new Map<string, string>()
+
 export function nameOf(people: Person[], id: string | null): string | null {
   if (!id) return null
-  return people.find((p) => p.id === id)?.name ?? id
+  return people.find((p) => p.id === id)?.name ?? NAMES.get(id) ?? id
 }
 
 /** Comment text for one-line previews: mentions shown as @Name. */
