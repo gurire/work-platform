@@ -367,6 +367,21 @@ export interface SearchResult {
 
 const pictureCache = new Map<string, Promise<string>>()
 
+/** A short-lived address for a file, or null where the server streams files itself. */
+async function signedLink(
+  attachmentId: string,
+  use: 'download' | 'picture',
+): Promise<{ url: string; expiresIn: number } | null> {
+  try {
+    const link = await request<{ url: string | null; expiresIn: number }>(
+      `/core/attachments/${enc(attachmentId)}/link?for=${use}`,
+    )
+    return link.url ? { url: link.url, expiresIn: link.expiresIn } : null
+  } catch {
+    return null
+  }
+}
+
 export const workApi = {
   comments: (id: string) =>
     request<{ canComment: boolean; comments: CommentView[] }>(`/items/${enc(id)}/comments`),
@@ -433,6 +448,15 @@ export const workApi = {
     }
   },
   download: async (attachment: Attachment) => {
+    // Where storage hands out signed addresses, the browser fetches the file from there.
+    const link = await signedLink(attachment.id, 'download')
+    if (link) {
+      const a = document.createElement('a')
+      a.href = link.url
+      a.rel = 'noreferrer'
+      a.click()
+      return
+    }
     const identity: Record<string, string> = auth
       ? { authorization: `Bearer ${(await idToken(auth)) ?? ''}` }
       : { 'x-dev-user': devUser() }
@@ -452,6 +476,15 @@ export const workApi = {
     const cached = pictureCache.get(attachment.id)
     if (cached) return cached
     const loading = (async () => {
+      const link = await signedLink(attachment.id, 'picture')
+      if (link) {
+        // The address stops working after a while: forget it a little before then.
+        setTimeout(
+          () => pictureCache.delete(attachment.id),
+          Math.max(30, link.expiresIn - 60) * 1000,
+        )
+        return link.url
+      }
       const identity: Record<string, string> = auth
         ? { authorization: `Bearer ${(await idToken(auth)) ?? ''}` }
         : { 'x-dev-user': devUser() }

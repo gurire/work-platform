@@ -28,6 +28,10 @@ interface ItemAccess {
   is_private: boolean
 }
 
+/** How long a signed file address works (seconds). */
+const DOWNLOAD_LINK_SECONDS = 60
+const PICTURE_LINK_SECONDS = 600
+
 export function registerWorkRoutes(
   app: FastifyInstance,
   { db, devAuth, files }: { db: Db; devAuth: boolean; files: FileStore },
@@ -337,6 +341,38 @@ export function registerWorkRoutes(
         [id, ok.item.id, name, type, bytes.length, key, ok.principal.id],
       )
       return reply.code(201).send({ id, name, contentType: type, size: bytes.length })
+    },
+  )
+
+  /**
+   * A short-lived address to fetch the file from storage directly (docs/import-plan.md, decision
+   * 5). Given only after the permission check. `url` is null where the store has no such
+   * addresses (a development machine); the page then downloads through `/content`.
+   */
+  app.get<{ Params: { id: string }; Querystring: { for?: string } }>(
+    '/core/attachments/:id/link',
+    async (request, reply) => {
+      const [row] = await db.query<{
+        item_id: string
+        name: string
+        content_type: string
+        storage_key: string
+      }>(
+        'SELECT item_id, name, content_type, storage_key FROM attachments WHERE id = $1 AND deleted_at IS NULL',
+        [request.params.id],
+      )
+      if (!row) return reply.code(404).send({ error: 'not_found' })
+      const ok = await access(request, reply, row.item_id, null)
+      if (!ok) return
+      if (!files.signedUrl) return { url: null, expiresIn: 0 }
+      // A picture shown on the page gets a little longer than a download, which starts at once.
+      const seconds = request.query.for === 'picture' ? PICTURE_LINK_SECONDS : DOWNLOAD_LINK_SECONDS
+      const url = await files.signedUrl(row.storage_key, {
+        name: row.name,
+        contentType: row.content_type,
+        seconds,
+      })
+      return reply.header('cache-control', 'no-store').send({ url, expiresIn: seconds })
     },
   )
 

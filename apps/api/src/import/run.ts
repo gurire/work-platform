@@ -939,12 +939,19 @@ async function writeAttachments(run: Run): Promise<void> {
         .join('')
       const storageKey = `import/${SOURCE}/${ticket.team}/${a.ticketKey}/${sourceId.replace(/[^\w.-]/g, '_')}/${safe}`
       const row = [item, name, type, size, storageKey, author, created]
+      const store = async () => {
+        const files = run.options.files!
+        const at = run.source.location?.(file)
+        // A bundle already in cloud storage is copied there; the bytes never pass through here.
+        if (at && files.copyFrom) return files.copyFrom(at, storageKey, type)
+        const bytes = await run.source.fileBytes(file)
+        if (!bytes || bytes.length !== size)
+          throw new Error(`attachment ${sourceId} could not be read`)
+        await files.put(storageKey, bytes, type)
+      }
       await run.upsert(tx, 'attachment', sourceId, row, {
         create: async () => {
-          const bytes = await run.source.fileBytes(file)
-          if (!bytes || bytes.length !== size)
-            throw new Error(`attachment ${sourceId} could not be read`)
-          await run.options.files!.put(storageKey, bytes, type)
+          await store()
           const id = `${SOURCE}-${sourceId.replace(/[^\w.-]/g, '_')}`
           await tx.query(
             `INSERT INTO attachments (id, item_id, name, content_type, size_bytes, storage_key, uploaded_by, created_at)
@@ -954,10 +961,7 @@ async function writeAttachments(run: Run): Promise<void> {
           return id
         },
         update: async (id) => {
-          const bytes = await run.source.fileBytes(file)
-          if (!bytes || bytes.length !== size)
-            throw new Error(`attachment ${sourceId} could not be read`)
-          await run.options.files!.put(storageKey, bytes, type)
+          await store()
           await tx.query(
             `UPDATE attachments SET name = $2, content_type = $3, size_bytes = $4, storage_key = $5,
              uploaded_by = $6, created_at = $7 WHERE id = $8 AND item_id = $1`,

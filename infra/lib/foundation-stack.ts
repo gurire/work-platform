@@ -24,7 +24,17 @@ export class FoundationStack extends Stack {
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       versioned: config.retainData,
-      lifecycleRules: [{ abortIncompleteMultipartUploadAfter: Duration.days(7) }],
+      lifecycleRules: [
+        { abortIncompleteMultipartUploadAfter: Duration.days(7) },
+        // An import bundle is uploaded to imports/ for the server to read, then deleted by hand.
+        // This removes it, and its old versions, if that is forgotten (docs/import-plan.md).
+        {
+          id: 'expire-import-bundles',
+          prefix: 'imports/',
+          expiration: Duration.days(7),
+          noncurrentVersionExpiration: Duration.days(1),
+        },
+      ],
       removalPolicy: config.retainData ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
       autoDeleteObjects: !config.retainData,
     })

@@ -335,5 +335,6 @@ export class HostingStack extends Stack {
     new CfnOutput(this, 'WebClientId', { value: webClient.userPoolClientId })
     new CfnOutput(this, 'ServerId', { value: server.instanceId })
     new CfnOutput(this, 'BackupsBucket', { value: backups.bucketName })
+    new CfnOutput(this, 'FilesBucket', { value: props.attachmentsBucket.bucketName })
   }
 }
