@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../src/app.js'
 import { createPgliteDb, type Db } from '../src/db/db.js'
 import { migrate } from '../src/db/migrations.js'
+import { seedDevData } from '../src/db/seed.js'
 import { memoryFileStore } from '../src/files.js'
 import { folderBundle } from '../src/import/bundle.js'
 import { runImport } from '../src/import/run.js'
@@ -119,6 +120,26 @@ describe('imported things in the app', () => {
       'Blocked by FA-1',
       'Relates to FA-1',
     ])
+  })
+
+  it('lets the development sample data arrive beside an import', async () => {
+    const other = await createPgliteDb()
+    await migrate(other)
+    await runImport(other, folderBundle(bundle.dir), {
+      mode: 'apply',
+      batchId: 'beside',
+      files: memoryFileStore(),
+    })
+    await seedDevData(other, 20, 5)
+    const [people] = await other.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM users WHERE kind = 'person'",
+    )
+    expect(people!.n).toBeGreaterThan(0)
+    const [imported] = await other.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM work_items WHERE team_id IN ('FA', 'FB2')",
+    )
+    expect(imported!.n).toBe(8)
+    await other.close()
   })
 
   it('gives a placeholder nothing new to own', async () => {

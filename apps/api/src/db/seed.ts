@@ -54,7 +54,11 @@ const DATASET_FIELDS = [
 ]
 
 export async function seedDevData(db: Db, itemCount = 2000, pipelineCount = 300): Promise<void> {
-  const existing = await db.query<{ count: string }>('SELECT count(*) AS count FROM users')
+  // Placeholder people (names on imported things) do not count: a development database that
+  // only holds an import still gets its sample people to sign in as.
+  const existing = await db.query<{ count: string }>(
+    "SELECT count(*) AS count FROM users WHERE kind = 'person'",
+  )
   if (Number(existing[0]?.count ?? 0) > 0) return
 
   const teams = [
