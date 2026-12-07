@@ -682,6 +682,94 @@ const MIGRATIONS: readonly { id: string; sql: string }[] = [
       CREATE INDEX saved_views_owner ON saved_views (owner_id);
     `,
   },
+  {
+    // Imports from other tools (docs/import-plan.md). Expand only: new tables, new nullable
+    // columns and wider checks.
+    id: '0017_import',
+    sql: `
+      -- Placeholder people: names on imported things. They have no email, cannot sign in and are
+      -- never invited.
+      ALTER TABLE users ADD COLUMN kind text NOT NULL DEFAULT 'person'
+        CHECK (kind IN ('person', 'placeholder'));
+      ALTER TABLE users ADD COLUMN former boolean NOT NULL DEFAULT false;
+      ALTER TABLE users ADD COLUMN source_group text;
+
+      -- The text as the source tool stored it, and facts with no column of their own.
+      ALTER TABLE work_items ADD COLUMN description_source text;
+      ALTER TABLE work_items ADD COLUMN imported jsonb;
+      ALTER TABLE work_items DROP CONSTRAINT work_items_description_check;
+      ALTER TABLE work_items ADD CONSTRAINT work_items_description_check
+        CHECK (length(description) <= 200000);
+      ALTER TABLE comments ADD COLUMN body_source text;
+      -- Set on history brought in from another tool; such events are read-only.
+      ALTER TABLE item_events ADD COLUMN source text;
+
+      ALTER TABLE item_links DROP CONSTRAINT item_links_kind_check;
+      ALTER TABLE item_links ADD CONSTRAINT item_links_kind_check
+        CHECK (kind IN ('relates_to', 'duplicate_of', 'split_into', 'merged_into', 'blocks'));
+      ALTER TABLE item_links ADD COLUMN source_relation text;
+
+      -- Imported files may be larger than the 25 MB the app accepts for new uploads.
+      ALTER TABLE attachments DROP CONSTRAINT attachments_size_bytes_check;
+      ALTER TABLE attachments ADD CONSTRAINT attachments_size_bytes_check
+        CHECK (size_bytes BETWEEN 1 AND 1073741824);
+
+      -- Earlier keys of an item (a renamed project): the old key still opens it.
+      CREATE TABLE item_key_aliases (
+        key      text PRIMARY KEY,
+        item_id  text NOT NULL REFERENCES work_items (id)
+      );
+      CREATE INDEX item_key_aliases_item ON item_key_aliases (item_id);
+
+      -- The matching record in another tool. Kept as a link; that tool is never called.
+      CREATE TABLE item_external_refs (
+        item_id      text NOT NULL REFERENCES work_items (id),
+        system       text NOT NULL,
+        external_id  text NOT NULL,
+        url          text,
+        status       text,
+        present      boolean,
+        matched_by   text,
+        PRIMARY KEY (item_id, system)
+      );
+      CREATE INDEX item_external_refs_id ON item_external_refs (system, external_id);
+
+      -- Logged time, in whole minutes (ADR 0004). Read-only: only imports write it.
+      CREATE TABLE item_worklogs (
+        id          text PRIMARY KEY,
+        item_id     text NOT NULL REFERENCES work_items (id),
+        author_id   text REFERENCES users (id),
+        started_at  timestamptz NOT NULL,
+        minutes     integer NOT NULL CHECK (minutes >= 0),
+        note        text
+      );
+      CREATE INDEX item_worklogs_item ON item_worklogs (item_id, started_at);
+
+      CREATE TABLE import_batches (
+        id           text PRIMARY KEY,
+        source       text NOT NULL,
+        mode         text NOT NULL CHECK (mode IN ('apply', 'remove')),
+        bundle       jsonb NOT NULL DEFAULT '{}',
+        counts       jsonb NOT NULL DEFAULT '{}',
+        started_at   timestamptz NOT NULL DEFAULT now(),
+        finished_at  timestamptz
+      );
+      -- One row per imported record: the source's stable ID and the row it became. This is what
+      -- makes a second run change nothing, and lets one batch be removed cleanly.
+      CREATE TABLE import_refs (
+        source         text NOT NULL,
+        kind           text NOT NULL,
+        source_id      text NOT NULL,
+        target_id      text NOT NULL,
+        hash           text NOT NULL,
+        meta           jsonb,
+        created_batch  text NOT NULL REFERENCES import_batches (id),
+        last_batch     text NOT NULL REFERENCES import_batches (id),
+        PRIMARY KEY (source, kind, source_id)
+      );
+      CREATE INDEX import_refs_batch ON import_refs (created_batch, kind);
+    `,
+  },
 ]
 
 export async function migrate(db: Db): Promise<string[]> {

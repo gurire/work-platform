@@ -194,7 +194,7 @@ export function registerAdminRoutes(
           required: ['key', 'name'],
           properties: {
             // The key starts every item key of the team (DATA-12), so it follows the same shape.
-            key: { type: 'string', pattern: '^[A-Za-z]{2,6}$' },
+            key: { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9]{1,5}$' },
             name: { type: 'string', minLength: 1, maxLength: 60 },
             isPrivate: { type: 'boolean' },
           },

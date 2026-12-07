@@ -24,7 +24,9 @@ export async function ensureFirstAdmin(
 ): Promise<{ created: boolean; invite?: InviteResult }> {
   const address = email?.trim().toLowerCase()
   if (!address || !EMAIL.test(address)) return { created: false }
-  const [row] = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM users')
+  const [row] = await db.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM users WHERE kind = 'person'",
+  )
   if ((row?.n ?? 0) > 0) return { created: false }
   await db.query('INSERT INTO users (id, name, org_role, email) VALUES ($1, $2, $3, $4)', [
     randomUUID(),

@@ -155,7 +155,7 @@ describe('people and teams', () => {
       ],
     ).toBe('team_exists')
     expect(
-      (await call(adminId, 'POST', '/core/admin/teams', { key: 'D1', name: 'Bad key' })).status,
+      (await call(adminId, 'POST', '/core/admin/teams', { key: '1D', name: 'Bad key' })).status,
     ).toBe(400)
     const stages = await db.query("SELECT 1 FROM stages WHERE team_id = 'DATA'")
     expect(stages.length).toBeGreaterThan(3)

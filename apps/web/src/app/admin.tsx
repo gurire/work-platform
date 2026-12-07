@@ -171,7 +171,9 @@ export function AdminPage() {
           }}
         >
           <label className="md-field">
-            <span className="md-field-label">Key (2 to 6 letters, starts every item key)</span>
+            <span className="md-field-label">
+              Key (2 to 6 letters or digits, starting with a letter)
+            </span>
             <input
               className="md-input mx-admin-key"
               value={team.key}
@@ -201,7 +203,7 @@ export function AdminPage() {
           <Button
             kind="primary"
             type="submit"
-            disabled={!/^[A-Za-z]{2,6}$/.test(team.key.trim()) || !team.name.trim()}
+            disabled={!/^[A-Za-z][A-Za-z0-9]{1,5}$/.test(team.key.trim()) || !team.name.trim()}
           >
             Create team
           </Button>

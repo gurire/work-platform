@@ -7,7 +7,8 @@
   <tr><td valign="middle"><b>Subject</b></td><td valign="middle">How the Jira import bundle (schema version 1) maps to the Work Platform, what has to change first, and how the import will run</td></tr>
 </table>
 
-**Status: DRAFT for the owner's approval.** Nothing has been built, migrated or imported. No
+**Status: APPROVED by the owner on 7 December 2026**, with every proposal in section 8 accepted
+as written. The importer is in `apps/api/src/import/`; how to run it is in `docs/runbook.md`. No
 ticket content appears in this file; it names bundle files, field names, status names and counts
 only.
 

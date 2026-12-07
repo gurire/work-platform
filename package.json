@@ -17,7 +17,8 @@
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm synth && pnpm check:licenses",
     "code-event": "node scripts/code-event.mjs",
     "ship": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ship.ps1",
-    "dev": "pnpm --filter @wm/shared build && pnpm --parallel --filter @wm/api --filter @wm/web run dev"
+    "dev": "pnpm --filter @wm/shared build && pnpm --parallel --filter @wm/api --filter @wm/web run dev",
+    "jira-import": "pnpm --filter @wm/shared build && pnpm --filter @wm/api run import"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

@@ -15,7 +15,8 @@ no permission in `specs/permission-matrix.md`.
    yet" and the invitation can be sent again. Someone who has already set their password cannot
    be sent a temporary one.
 4. **There is always at least one org admin.** The last one cannot be made a member or viewer.
-5. **A team has a key of 2 to 6 letters** (it starts every item key), a name, and may be
+5. **A team has a key of 2 to 6 letters or digits, starting with a letter** (it starts every
+   item key; digits were allowed on 7 December 2026 for imported teams), a name, and may be
    private. Keys are unique and never change. A new team starts with the default stages.
 6. **Membership** is set per team as member or team admin, and can be removed. Removing someone
    from a team does not change the items they own.
