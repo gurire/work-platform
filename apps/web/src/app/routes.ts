@@ -25,7 +25,7 @@ export function isMidnightHash(hash: string): boolean {
   return hash === PREFIX || hash.startsWith(`${PREFIX}/`)
 }
 
-const ITEM_KEY = /^[A-Z]{2,6}-\d+$/
+const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-\d+$/
 
 export function parseMRoute(hash: string): MRoute {
   const whole = hash.startsWith(PREFIX) ? hash.slice(PREFIX.length) : hash.replace(/^#/, '')
