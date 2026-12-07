@@ -295,7 +295,7 @@ export function writeFakeBundle(): FakeBundle {
       authorId: 'p_ann',
       created: '2024-03-02T10:05:00Z',
       isImage: true,
-      file: '50001',
+      file: 'files/50001', // as the real bundle writes it
     },
     {
       id: 50002,

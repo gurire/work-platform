@@ -130,6 +130,15 @@ export interface BundleSource {
   fileBytes(file: string): Promise<Buffer | null>
 }
 
+/**
+ * An attachment's place in the bundle. The bundle names it from its own root (`files/<id>`);
+ * a bare ID is taken to be inside `files/`.
+ */
+function inFiles(file: string): string {
+  const clean = file.replace(/\\/g, '/').replace(/^\.?\//, '')
+  return clean.startsWith('files/') ? clean : join('files', clean)
+}
+
 export function folderBundle(dir: string): BundleSource {
   const path = (name: string) => {
     if (name.includes('..') || /^[\\/]/.test(name)) throw new Error('bad bundle path')
@@ -156,14 +165,14 @@ export function folderBundle(dir: string): BundleSource {
     },
     async fileSize(file) {
       try {
-        return (await stat(path(join('files', file)))).size
+        return (await stat(path(inFiles(file)))).size
       } catch {
         return null
       }
     },
     async fileBytes(file) {
       try {
-        return await readFile(path(join('files', file)))
+        return await readFile(path(inFiles(file)))
       } catch {
         return null
       }
