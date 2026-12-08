@@ -3,7 +3,7 @@ import { ItemsScreen } from './items/ItemsScreen'
 import { authConfig, finishSignIn, isSignedIn, startSignIn } from './auth/auth'
 import { SignIn } from './auth/SignIn'
 import { AppShell } from './app/AppShell'
-import { isMidnightHash } from './app/routes'
+import { isMidnightHash, landingHash } from './app/routes'
 import './items/items.css'
 import './shell/shell.css'
 
@@ -16,10 +16,24 @@ export function App() {
   )
   const [message, setMessage] = useState<string | null>(null)
   // The new Midnight app answers #/m/… addresses while the old screens are replaced.
-  const [midnight, setMidnight] = useState(() => isMidnightHash(window.location.hash))
+  const [midnight, setMidnight] = useState(() => isMidnightHash(landingHash(window.location.hash)))
 
   useEffect(() => {
-    const onHash = () => setMidnight(isMidnightHash(window.location.hash))
+    // The new app is the default: send the plain address, and mistyped ones, to it.
+    const onHash = () => {
+      const wanted = landingHash(window.location.hash)
+      if (wanted !== window.location.hash) {
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}${wanted}`,
+        )
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        return
+      }
+      setMidnight(isMidnightHash(wanted))
+    }
+    onHash()
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
