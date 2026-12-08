@@ -395,11 +395,55 @@ describe('the import', () => {
     expect(await count('item_events')).toBe(0)
   })
 
-  it('will not import over a team that already exists', async () => {
+  it('takes over an empty team with the same key, and keeps its name and members', async () => {
     await db.query("INSERT INTO teams (id, key, name) VALUES ('FA', 'FA', 'Already here')")
+    await db.query(
+      "INSERT INTO users (id, name, org_role) VALUES ('boss', 'Bea Boss', 'org_admin')",
+    )
+    await db.query(
+      "INSERT INTO team_members (team_id, user_id, role) VALUES ('FA', 'boss', 'admin')",
+    )
+    const dry = await runImport(db, folderBundle(bundle.dir), options({ mode: 'dry-run' }))
+    expect(Object.fromEntries(dry.findings.map((f) => [f.code, f.ids]))['team_adopted']).toEqual([
+      'FA',
+    ])
+    expect(dry.summary()).toContain('! team_adopted: 1 (FA)')
+    await runImport(
+      db,
+      folderBundle(bundle.dir),
+      options({ mode: 'apply', batchId: 'test-4', files }),
+    )
+    const [team] = await db.query<any>("SELECT name FROM teams WHERE id = 'FA'")
+    expect(team.name).toBe('Already here')
+    expect(await count("team_members WHERE team_id = 'FA'")).toBe(1)
+    expect(await count("work_items WHERE team_id = 'FA'")).toBe(4)
+    const stages = await db.query<any>(
+      "SELECT name FROM stages WHERE team_id = 'FA' ORDER BY position",
+    )
+    expect(stages.map((s) => s.name)).toEqual(['Parked', 'Working', 'Testing', 'Closed'])
+    expect((await verifyImport(db, folderBundle(bundle.dir), { files })).findings).toEqual([])
+
+    // Removing the batch takes the imported items away and leaves the team that was there.
+    const removed = await removeBatch(db, 'test-4')
+    expect(removed.has('team_kept_because_it_was_there_before')).toBe(true)
+    expect(await count("work_items WHERE team_id IN ('FA', 'FB2')")).toBe(0)
+    expect(await count("teams WHERE id = 'FA'")).toBe(1)
+    expect(await count("teams WHERE id = 'FB2'")).toBe(0)
+    expect(await count("team_members WHERE team_id = 'FA'")).toBe(1)
+  })
+
+  it('will not import into a team that already holds work', async () => {
+    const [stage] = await db.query<any>(
+      "SELECT key, category FROM stages WHERE team_id = 'FA' LIMIT 1",
+    )
+    await db.query(
+      `INSERT INTO work_items (id, key, kind, title, status_id, status_category, team_id)
+       VALUES ('own-1', 'FA-500', 'task', 'Made in the app', $1, $2, 'FA')`,
+      [stage.key, stage.category],
+    )
     await expect(
-      runImport(db, folderBundle(bundle.dir), options({ mode: 'apply', batchId: 'test-4', files })),
+      runImport(db, folderBundle(bundle.dir), options({ mode: 'apply', batchId: 'test-5', files })),
     ).rejects.toBeInstanceOf(ImportBlocked)
-    expect(await count("work_items WHERE team_id = 'FA'")).toBe(0)
+    expect(await count("work_items WHERE team_id = 'FA'")).toBe(1)
   })
 })

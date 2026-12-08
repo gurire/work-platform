@@ -75,7 +75,11 @@ export class Report {
       lines.push(
         `${kind.padEnd(12)} create ${t.created}  update ${t.updated}  same ${t.unchanged}  skip ${t.skipped}`,
       )
-    for (const f of this.findings) lines.push(`! ${f.code}: ${f.count}`)
+    for (const f of this.findings)
+      // Team keys are safe to print, and say which team a team-level finding is about.
+      lines.push(
+        `! ${f.code}: ${f.count}${f.code.startsWith('team_') ? ` (${f.ids.join(', ')})` : ''}`,
+      )
     return lines
   }
 }

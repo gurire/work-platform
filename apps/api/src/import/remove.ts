@@ -121,7 +121,21 @@ export async function removeBatch(
     const fields = await ids(tx, batch, 'field')
     await tx.query('DELETE FROM team_field_settings WHERE field_id = ANY($1)', [fields])
     await run('field', 'DELETE FROM field_defs WHERE id = ANY($1)', [fields])
+    const adopted = new Set(
+      (
+        await tx.query<{ target_id: string }>(
+          `SELECT target_id FROM import_refs WHERE source = $1 AND kind = 'team'
+           AND created_batch = $2 AND meta->>'adopted' = 'true'`,
+          [SOURCE, batch],
+        )
+      ).map((r) => r.target_id),
+    )
     for (const team of await ids(tx, batch, 'team')) {
+      // A team that was there before the import stays, with the stages the import gave it.
+      if (adopted.has(team)) {
+        report.finding('team_kept_because_it_was_there_before', team)
+        continue
+      }
       const [busy] = await tx.query(
         'SELECT 1 FROM work_items WHERE team_id = $1 UNION ALL SELECT 1 FROM team_members WHERE team_id = $1 LIMIT 1',
         [team],
