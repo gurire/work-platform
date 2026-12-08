@@ -25,6 +25,17 @@ export function isMidnightHash(hash: string): boolean {
   return hash === PREFIX || hash.startsWith(`${PREFIX}/`)
 }
 
+/**
+ * Where an address should really go. The new app is the default: the plain site address opens
+ * its home page. An address typed without the slash after "#" (#m/items/DATA-1) is mended. The
+ * old screens keep answering their own addresses until they are removed.
+ */
+export function landingHash(hash: string): string {
+  if (hash === '' || hash === '#' || hash === '#/') return `${PREFIX}/home`
+  if (hash === '#m' || hash.startsWith('#m/')) return `#/${hash.slice(1)}`
+  return hash
+}
+
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-\d+$/
 
 export function parseMRoute(hash: string): MRoute {

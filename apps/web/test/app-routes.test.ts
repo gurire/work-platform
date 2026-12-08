@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hrefFor, isMidnightHash, parseMRoute, type MRoute } from '../src/app/routes'
+import { hrefFor, isMidnightHash, landingHash, parseMRoute, type MRoute } from '../src/app/routes'
 
 describe('Midnight addresses', () => {
   it('only claims #/m addresses', () => {
@@ -32,6 +32,17 @@ describe('Midnight addresses', () => {
       { page: 'admin' },
     ]
     for (const r of routes) expect(parseMRoute(hrefFor(r))).toEqual(r)
+  })
+
+  it('opens the new app by default and mends an address typed without its slash', () => {
+    for (const plain of ['', '#', '#/']) expect(landingHash(plain)).toBe('#/m/home')
+    expect(landingHash('#m/items/NDAP-667')).toBe('#/m/items/NDAP-667')
+    expect(landingHash('#m')).toBe('#/m')
+    // Addresses that are already right, and the old screens' own, are left alone.
+    expect(landingHash('#/m/items/NDAP-667')).toBe('#/m/items/NDAP-667')
+    expect(landingHash('#/item/abc')).toBe('#/item/abc')
+    expect(landingHash('#/people')).toBe('#/people')
+    expect(isMidnightHash(landingHash(''))).toBe(true)
   })
 
   it('refuses malformed item keys and unknown pages', () => {
