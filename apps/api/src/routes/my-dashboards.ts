@@ -435,6 +435,8 @@ export function registerMyDashboardRoutes(
       shared: d.shared,
       mine: d.owner_id === principal.id,
       canEdit: canManage(principal, d),
+      // Anyone who may create dashboards may take a copy of one they can open.
+      canCopy: await canCreate(principal),
       widgets: out,
     }
   })
@@ -484,6 +486,95 @@ export function registerMyDashboardRoutes(
   /* ---------- Widgets ---------- */
 
   /** Try a widget before saving it. For people who may build dashboards. */
+  /** A private copy for the person asking: the same widgets, theirs to change. */
+  app.post<{ Params: { id: string } }>('/core/dashboards/:id/copy', async (request, reply) => {
+    const principal = await who(request, reply)
+    if (!principal) return
+    const d = await dashboard(request.params.id)
+    if (!d || !canOpen(principal, d)) return reply.code(404).send({ error: 'not_found' })
+    if (!(await canCreate(principal))) return reply.code(403).send({ error: 'forbidden' })
+    const [count] = await db.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM dashboards WHERE owner_id = $1',
+      [principal.id],
+    )
+    if ((count?.n ?? 0) >= DASH_LIMITS.perPerson)
+      return reply.code(409).send({ error: 'too_many_dashboards' })
+    const id = randomUUID()
+    const name = `Copy of ${d.name}`.slice(0, DASH_LIMITS.name)
+    await db.query(
+      'INSERT INTO dashboards (id, owner_id, name, shared) VALUES ($1, $2, $3, false)',
+      [id, principal.id, name],
+    )
+    const widgets = await db.query<WidgetRow>(
+      `SELECT id, dashboard_id, position, width, title, kind, query, settings
+       FROM dashboard_widgets WHERE dashboard_id = $1 ORDER BY position, id`,
+      [d.id],
+    )
+    for (const [position, w] of widgets.entries())
+      await db.query(
+        `INSERT INTO dashboard_widgets (id, dashboard_id, position, width, title, kind, query, settings)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+        [
+          randomUUID(),
+          id,
+          position,
+          w.width,
+          w.title,
+          w.kind,
+          w.query,
+          JSON.stringify(w.settings ?? {}),
+        ],
+      )
+    return reply.code(201).send({ id, name })
+  })
+
+  /** Puts the widgets in the order given: every widget of the dashboard, once each. */
+  app.put<{ Params: { id: string }; Body: { ids: string[] } }>(
+    '/core/dashboards/:id/order',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['ids'],
+          properties: {
+            ids: {
+              type: 'array',
+              maxItems: DASH_LIMITS.widgets,
+              items: { type: 'string', maxLength: 80 },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const principal = await who(request, reply)
+      if (!principal) return
+      const d = await dashboard(request.params.id)
+      if (!d || !canOpen(principal, d)) return reply.code(404).send({ error: 'not_found' })
+      if (!canManage(principal, d)) return reply.code(403).send({ error: 'forbidden' })
+      const have = await db.query<{ id: string }>(
+        'SELECT id FROM dashboard_widgets WHERE dashboard_id = $1',
+        [d.id],
+      )
+      const ids = request.body.ids
+      const known = new Set(have.map((w) => w.id))
+      if (
+        ids.length !== known.size ||
+        new Set(ids).size !== ids.length ||
+        !ids.every((i) => known.has(i))
+      )
+        return reply.code(400).send({ error: 'order_must_list_every_widget_once' })
+      for (const [position, widgetId] of ids.entries())
+        await db.query('UPDATE dashboard_widgets SET position = $2 WHERE id = $1', [
+          widgetId,
+          position,
+        ])
+      await db.query('UPDATE dashboards SET updated_at = now() WHERE id = $1', [d.id])
+      return { ok: true }
+    },
+  )
+
   app.post<{ Body: { kind: WidgetKind; query?: string; settings?: Settings } }>(
     '/core/dashboard-preview',
     { schema: { body: { ...widgetBody, required: ['kind'] } } },

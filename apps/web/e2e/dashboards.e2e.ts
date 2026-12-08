@@ -99,3 +99,54 @@ test('charts over time, and bars that turn round', async ({ page }) => {
   await expect(page).toHaveURL(/#\/m\/items\?/)
   await expect(page.getByText(new RegExp(`^${count} items?`)).first()).toBeVisible()
 })
+
+test('widgets move, download and copy, and the version says what changed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await openAs(page, ASHA, '#/m/dashboard')
+  const name = unique('Arrange')
+  await page.getByLabel('Name of a new dashboard').fill(name)
+  await page.getByRole('button', { name: 'Create dashboard' }).click()
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+  for (const title of ['First', 'Second']) {
+    await page.getByRole('button', { name: 'Add widget' }).click()
+    await page.getByLabel('Title').fill(title)
+    await page.getByLabel('Count by').selectOption('stageType')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.locator('.mx-widget', { hasText: title })).toBeVisible()
+  }
+  const order = () => page.locator('.mx-widget h2').allInnerTexts()
+  expect(await order()).toEqual(['First', 'Second'])
+
+  // One place at a time with the buttons, and it is still so after a reload.
+  await page.getByRole('button', { name: 'Move Second earlier' }).click()
+  await expect.poll(order).toEqual(['Second', 'First'])
+  await page.reload()
+  await expect.poll(order).toEqual(['Second', 'First'])
+
+  // Dragging a widget by its grip onto another puts it there.
+  await page
+    .locator('.mx-widget', { hasText: 'First' })
+    .locator('.mx-widget-grip')
+    .dragTo(page.locator('.mx-widget', { hasText: 'Second' }))
+  await expect.poll(order).toEqual(['First', 'Second'])
+
+  // A widget downloads as a CSV file named after it.
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download First as CSV' }).click(),
+  ])
+  expect(file.suggestedFilename()).toMatch(/^first-\d{4}-\d{2}-\d{2}\.csv$/)
+
+  // The version number drops down a short note of what changed.
+  await page.getByRole('button', { name: /^Version \d+\.\d+\.\d+/ }).click()
+  await expect(page.getByRole('region', { name: 'What changed' })).toContainText('Dashboards')
+  if (process.env.SHOT_DIR)
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/version-note.png` })
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region', { name: 'What changed' })).toHaveCount(0)
+
+  // A copy opens as a dashboard of its own, with the same widgets in the same order.
+  await page.getByRole('button', { name: 'Duplicate' }).click()
+  await expect(page.getByRole('heading', { name: `Copy of ${name}` })).toBeVisible()
+  await expect.poll(order).toEqual(['First', 'Second'])
+})

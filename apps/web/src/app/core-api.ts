@@ -1015,6 +1015,7 @@ export interface DashboardView {
   shared: boolean
   mine: boolean
   canEdit: boolean
+  canCopy?: boolean
   widgets: Widget[]
 }
 
@@ -1045,4 +1046,10 @@ export const dashboardsApi = {
   ) => request<unknown>(`/core/dashboard-widgets/${enc(id)}`, json('PATCH', change)),
   removeWidget: (id: string) =>
     request<unknown>(`/core/dashboard-widgets/${enc(id)}`, { method: 'DELETE' }),
+  /** A private copy of a dashboard, with the same widgets. */
+  copy: (id: string) =>
+    request<{ id: string; name: string }>(`/core/dashboards/${enc(id)}/copy`, { method: 'POST' }),
+  /** Saves the order of the widgets: every widget id, once. */
+  reorder: (id: string, ids: string[]) =>
+    request<unknown>(`/core/dashboards/${enc(id)}/order`, json('PUT', { ids })),
 }

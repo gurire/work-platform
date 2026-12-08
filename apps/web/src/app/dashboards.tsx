@@ -6,19 +6,20 @@
  * separation on this app's dark and light surfaces; every chart also lists its numbers as text,
  * so no value is carried by colour alone.
  */
-import { ArrowLeftRight, Plus, Trash2 } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  Copy,
+  Download,
+  GripVertical,
+  Plus,
+  Trash2,
+} from 'lucide-react'
 import { useState } from 'react'
 import { DASH_LIMITS } from '@wm/shared'
-import type { ReactNode } from 'react'
-import {
-  Button,
-  Card,
-  Dialog,
-  EmptyState,
-  IconButton,
-  StatusTag,
-  Switch,
-} from '../design/components'
+import type { DragEvent, ReactNode } from 'react'
+import { Button, Dialog, EmptyState, IconButton, StatusTag, Switch } from '../design/components'
 import {
   dashboardsApi,
   savedViewsApi,
@@ -32,6 +33,7 @@ import { useAppData, useLoad } from './data'
 import { Columns, LineChart } from './line-chart'
 import { swapPivot } from './pivot-swap'
 import { hrefFor } from './routes'
+import { csvFileName, downloadCsv, moveTo, toCsv, widgetRows } from './widget-csv'
 
 const itemsHref = (query: string) => hrefFor({ page: 'items', query })
 const OTHER = '__other__'
@@ -242,8 +244,17 @@ function ItemList({ data }: { data: WidgetData }) {
   )
 }
 
-function OverTime({ widget, data }: { widget: Widget; data: WidgetData }) {
-  const [cumulative, setCumulative] = useState(widget.settings.cumulative === true)
+function OverTime({
+  widget,
+  data,
+  cumulative,
+  setCumulative,
+}: {
+  widget: Widget
+  data: WidgetData
+  cumulative: boolean
+  setCumulative: (on: boolean) => void
+}) {
   const periods = data.periods ?? []
   const series = data.series ?? []
   if (periods.length === 0 || series.length === 0)
@@ -261,18 +272,33 @@ function OverTime({ widget, data }: { widget: Widget; data: WidgetData }) {
   )
 }
 
+interface Mover {
+  dragging: boolean
+  over: boolean
+  onDragStart: (e: DragEvent<HTMLElement>) => void
+  onDragEnd: () => void
+  onDragOver: (e: DragEvent<HTMLElement>) => void
+  onDrop: (e: DragEvent<HTMLElement>) => void
+  earlier?: (() => void) | undefined
+  later?: (() => void) | undefined
+}
+
 function WidgetCard({
   widget,
   canEdit,
   onRemove,
   onSwap,
+  move,
 }: {
   widget: Widget
   canEdit: boolean
   onRemove: () => void
   /** Saves the swapped sides. Without it the swap is for this visit only. */
   onSwap?: (() => void) | undefined
+  /** Reordering, for whoever may change the dashboard: by dragging, or one place at a time. */
+  move?: Mover | undefined
 }) {
+  const [cumulative, setCumulative] = useState(widget.settings.cumulative === true)
   // Someone who cannot change the dashboard can still turn a chart round for themselves.
   const [turned, setTurned] = useState(false)
   const isPivot = widget.kind === 'pivot'
@@ -285,11 +311,38 @@ function WidgetCard({
       ? 'columns'
       : 'bars'
   const data = widget.data && isPivot && turned ? swapPivot(widget.data) : widget.data
+  // The file holds what is on screen: the pivot as it is turned, the lines as they are drawn.
+  const rows = data ? widgetRows(widget.kind, data, { cumulative }) : null
   return (
-    <Card className={widget.width === 2 ? 'mx-widget mx-widget-wide' : 'mx-widget'}>
+    <section
+      className={[
+        'md-card mx-widget',
+        widget.width === 2 ? 'mx-widget-wide' : '',
+        move?.over ? 'mx-widget-over' : '',
+        move?.dragging ? 'mx-widget-dragging' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      onDragOver={move?.onDragOver}
+      onDrop={move?.onDrop}
+    >
       <div className="mx-row mx-spread">
-        <h2 className="md-h2">{widget.title}</h2>
-        <span className="mx-row">
+        <span className="mx-row mx-widget-title">
+          {move ? (
+            <span
+              className="mx-widget-grip"
+              draggable
+              onDragStart={move.onDragStart}
+              onDragEnd={move.onDragEnd}
+              title="Drag to move"
+              aria-hidden="true"
+            >
+              <GripVertical size={14} />
+            </span>
+          ) : null}
+          <h2 className="md-h2">{widget.title}</h2>
+        </span>
+        <span className="mx-row mx-widget-tools">
           {data ? (
             <a className="md-meta" href={itemsHref(data.query)}>
               {data.total} {data.total === 1 ? 'item' : 'items'}
@@ -306,6 +359,25 @@ function WidgetCard({
               onClick={() => (onSwap ? onSwap() : setTurned((t) => !t))}
             >
               <ArrowLeftRight size={14} />
+            </IconButton>
+          ) : null}
+          {rows ? (
+            <IconButton
+              small
+              label={`Download ${widget.title} as CSV`}
+              onClick={() => downloadCsv(csvFileName(widget.title), toCsv(rows))}
+            >
+              <Download size={14} />
+            </IconButton>
+          ) : null}
+          {move?.earlier ? (
+            <IconButton small label={`Move ${widget.title} earlier`} onClick={move.earlier}>
+              <ArrowUp size={14} />
+            </IconButton>
+          ) : null}
+          {move?.later ? (
+            <IconButton small label={`Move ${widget.title} later`} onClick={move.later}>
+              <ArrowDown size={14} />
             </IconButton>
           ) : null}
           {canEdit ? (
@@ -330,11 +402,16 @@ function WidgetCard({
       ) : widget.kind === 'pivot' ? (
         <Pivot data={data} />
       ) : widget.kind === 'created_done' || widget.kind === 'trend' ? (
-        <OverTime widget={widget} data={data} />
+        <OverTime
+          widget={widget}
+          data={data}
+          cumulative={cumulative}
+          setCumulative={setCumulative}
+        />
       ) : (
         <ItemList data={data} />
       )}
-    </Card>
+    </section>
   )
 }
 
@@ -602,6 +679,8 @@ export function BoardPage({ id }: { id: string }) {
   const loaded = useLoad(() => dashboardsApi.get(id), `board:${id}:${version}`)
   const [error, setError] = useState<string | null>(null)
   const reload = () => setVersion((v) => v + 1)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
   const act = async (fn: () => Promise<unknown>, after: () => void = reload) => {
     setError(null)
     try {
@@ -623,6 +702,8 @@ export function BoardPage({ id }: { id: string }) {
     )
   const d = loaded.data
   if (!d) return <div className="mx-page md-meta">Loading…</div>
+  const ids = d.widgets.map((w) => w.id)
+  const saveOrder = (next: string[]) => void act(() => dashboardsApi.reorder(d.id, next))
   return (
     <div className="mx-page mx-page-wide">
       <header className="mx-page-head mx-head-row">
@@ -636,26 +717,45 @@ export function BoardPage({ id }: { id: string }) {
             Numbers count the items you are allowed to see.
           </p>
         </div>
-        {d.canEdit ? (
+        {d.canEdit || d.canCopy ? (
           <div className="mx-row">
-            <Switch
-              checked={d.shared}
-              label="Shared"
-              onChange={(shared) => void act(() => dashboardsApi.update(d.id, { shared }))}
-            />
-            <AddWidget dashboardId={d.id} onDone={reload} />
-            <Button
-              kind="danger"
-              onClick={() => {
-                if (window.confirm(`Delete the dashboard "${d.name}"?`))
-                  void act(
-                    () => dashboardsApi.remove(d.id),
-                    () => (window.location.hash = hrefFor({ page: 'dashboard' })),
-                  )
-              }}
-            >
-              Delete
-            </Button>
+            {d.canEdit ? (
+              <Switch
+                checked={d.shared}
+                label="Shared"
+                onChange={(shared) => void act(() => dashboardsApi.update(d.id, { shared }))}
+              />
+            ) : null}
+            {d.canCopy ? (
+              <Button
+                onClick={() => {
+                  setError(null)
+                  dashboardsApi
+                    .copy(d.id)
+                    .then((made) => {
+                      window.location.hash = hrefFor({ page: 'board', id: made.id })
+                    })
+                    .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+                }}
+              >
+                <Copy size={14} /> Duplicate
+              </Button>
+            ) : null}
+            {d.canEdit ? <AddWidget dashboardId={d.id} onDone={reload} /> : null}
+            {d.canEdit ? (
+              <Button
+                kind="danger"
+                onClick={() => {
+                  if (window.confirm(`Delete the dashboard "${d.name}"?`))
+                    void act(
+                      () => dashboardsApi.remove(d.id),
+                      () => (window.location.hash = hrefFor({ page: 'dashboard' })),
+                    )
+                }}
+              >
+                Delete
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </header>
@@ -671,11 +771,48 @@ export function BoardPage({ id }: { id: string }) {
         />
       ) : (
         <div className="mx-widgets">
-          {d.widgets.map((w) => (
+          {d.widgets.map((w, at) => (
             <WidgetCard
               key={w.id}
               widget={w}
               canEdit={d.canEdit}
+              move={
+                d.canEdit && d.widgets.length > 1
+                  ? {
+                      dragging: dragging === w.id,
+                      over: over === w.id && dragging !== null && dragging !== w.id,
+                      onDragStart: (e) => {
+                        e.dataTransfer.effectAllowed = 'move'
+                        e.dataTransfer.setData('text/plain', w.title)
+                        setDragging(w.id)
+                      },
+                      onDragEnd: () => {
+                        setDragging(null)
+                        setOver(null)
+                      },
+                      onDragOver: (e) => {
+                        if (!dragging) return
+                        e.preventDefault()
+                        if (over !== w.id) setOver(w.id)
+                      },
+                      onDrop: (e) => {
+                        e.preventDefault()
+                        const moving = dragging
+                        setDragging(null)
+                        setOver(null)
+                        if (moving && moving !== w.id) saveOrder(moveTo(ids, moving, w.id))
+                      },
+                      earlier:
+                        at > 0
+                          ? () => saveOrder(moveTo(ids, w.id, ids[at - 1] ?? w.id))
+                          : undefined,
+                      later:
+                        at < ids.length - 1
+                          ? () => saveOrder(moveTo(ids, w.id, ids[at + 1] ?? w.id))
+                          : undefined,
+                    }
+                  : undefined
+              }
               onRemove={() => void act(() => dashboardsApi.removeWidget(w.id))}
               onSwap={
                 !d.canEdit

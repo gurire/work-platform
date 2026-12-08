@@ -8,7 +8,7 @@
 </table>
 
 **Status: APPROVED by the owner on 8 December 2026**, with every proposal in section 7 accepted.
-Steps 1 and 2 of section 6 are built; step 2 also lets bars lie flat or stand up, with the
+All three steps of section 6 are built; step 2 also lets bars lie flat or stand up, with the
 same swap button a pivot has. One thing changed in the building: no new permission actions were
 needed (section 4).
 
