@@ -91,6 +91,8 @@ interface TeamPlan {
   project: BundleProject
   stages: StagePlan[]
   fields: FieldPlan[]
+  /** The team is already there, empty: the import fills it and leaves its name and members. */
+  adopt?: boolean
 }
 
 interface Scanned {
@@ -385,9 +387,23 @@ async function scan(run: Run, projects: BundleProject[]): Promise<void> {
   } catch {
     // No tables yet: nothing can clash.
   }
-  for (const team of teams)
-    if (run.plans.has(team.key) && !teamRefs.has(team.key))
-      run.report.finding('team_exists', team.key)
+  for (const team of teams) {
+    const plan = run.plans.get(team.key)
+    if (!plan || teamRefs.has(team.key)) continue
+    // A team made by hand with the same key. If nothing has been done in it yet, the import
+    // takes it over; if anything has, that work must not be mixed with imported items.
+    const [used] = await run.db.query(
+      `SELECT 1 FROM work_items WHERE team_id = $1
+       UNION ALL SELECT 1 FROM field_defs WHERE team_id = $1
+       UNION ALL SELECT 1 FROM intake_forms WHERE team_id = $1 LIMIT 1`,
+      [team.id],
+    )
+    if (used || team.id !== team.key) run.report.finding('team_exists', team.key)
+    else {
+      plan.adopt = true
+      run.report.finding('team_adopted', team.key)
+    }
+  }
   for (const item of items)
     if (run.tickets.has(item.key) && !itemRefs.has(item.key))
       run.report.finding('item_key_taken', item.key)
@@ -414,10 +430,20 @@ async function writeTeams(run: Run): Promise<void> {
         { name: plan.project.name },
         {
           create: async () => {
-            await tx.query('INSERT INTO teams (id, key, name) VALUES ($1, $1, $2)', [
-              key,
-              plan.project.name,
-            ])
+            if (plan.adopt) {
+              // An empty team made by hand: keep its name and members, replace its stages.
+              for (const table of [
+                'stage_transitions',
+                'stage_required_fields',
+                'stage_steps',
+                'code_rules',
+              ])
+                await tx.query(`DELETE FROM ${table} WHERE team_id = $1`, [key])
+            } else
+              await tx.query('INSERT INTO teams (id, key, name) VALUES ($1, $1, $2)', [
+                key,
+                plan.project.name,
+              ])
             // A new team arrives with the default stages; these teams bring their own.
             await tx.query('DELETE FROM stages WHERE team_id = $1', [key])
             return key
@@ -426,6 +452,7 @@ async function writeTeams(run: Run): Promise<void> {
             await tx.query('UPDATE teams SET name = $2 WHERE id = $1', [id, plan.project.name])
           },
         },
+        plan.adopt ? { adopted: true } : undefined,
       )
       for (const s of plan.stages) {
         const row = [key, s.key, s.name, s.category, s.position, s.type, s.outcome]

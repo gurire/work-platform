@@ -145,7 +145,8 @@ async function main(): Promise<number> {
         overrides: JIRA_STAGES,
         skipFields: JIRA_SKIP_FIELDS,
         ...(args.apply ? { files: await openFiles() } : {}),
-        log: (line) => say(`… ${line}`),
+        // Plain characters only: this output is also read through tools that garble others.
+        log: (line) => say(`- ${line}`),
       })
       report.summary().forEach(say)
       say(args.apply ? `Imported as batch ${args.batch}.` : 'Dry run: nothing was written.')
