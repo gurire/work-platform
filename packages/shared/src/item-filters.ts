@@ -73,6 +73,10 @@ export interface ItemFilters {
   stale: boolean
   /** Item keys pasted as a list. */
   ids: string[]
+  /** Stage names, lower case: one team's "Sourcing", not the whole "doing" type. */
+  status: string[]
+  /** Kinds of item: task, bug, story, epic and so on. */
+  kind: string[]
   /**
    * Team and library fields, by field key. Pick and person fields take any of the values; number
    * and date fields take [from, to] with either end empty; text and link fields take one piece
@@ -110,6 +114,8 @@ export function emptyItemFilters(): ItemFilters {
     waiting: '',
     stale: false,
     ids: [],
+    status: [],
+    kind: [],
     cf: {},
     cols: [],
     dense: false,
@@ -186,6 +192,12 @@ export function parseItemFilters(query: string | Record<string, unknown>): ItemF
     ids: list(raw['ids'])
       .map((k) => k.toUpperCase())
       .slice(0, MAX_FILTER_IDS),
+    status: [...new Set(cfSplit(raw['status']).map((s) => s.trim().toLowerCase().slice(0, 60)))]
+      .filter(Boolean)
+      .slice(0, 30),
+    kind: list(raw['kind'])
+      .map((k) => k.toLowerCase())
+      .slice(0, 12),
     cf,
     cols: list(raw['cols'])
       .filter((c) => (LIST_COLUMNS as readonly string[]).includes(c) || CF_PARAM.test(c))
@@ -218,6 +230,8 @@ export function itemFiltersToQuery(filters: ItemFilters): string {
     if (filters[key]) out.set(key, filters[key])
   }
   if (filters.stale) out.set('stale', '1')
+  if (filters.status.length > 0) out.set('status', cfJoin(filters.status))
+  if (filters.kind.length > 0) out.set('kind', filters.kind.join(','))
   for (const key of Object.keys(filters.cf).sort()) {
     const values = filters.cf[key] ?? []
     if (values.some(Boolean)) out.set(`cf.${key}`, cfJoin(values))
@@ -272,6 +286,9 @@ export interface FilterRow {
   readonly confirmedAt: string | null
   /** Field values by field key. */
   readonly fields?: Readonly<Record<string, unknown>>
+  /** The name of the item's stage, and its kind, where the caller has them. */
+  readonly status?: string
+  readonly kind?: string
 }
 
 export interface FilterContext {
@@ -377,6 +394,10 @@ export function applyItemFilters(
     stage: (r) => filters.stage.length === 0 || filters.stage.includes(r.stageType),
     rest: (r) => {
       if (idSet.size > 0 && !idSet.has(r.key.toUpperCase())) return false
+      if (filters.status.length > 0 && !filters.status.includes((r.status ?? '').toLowerCase()))
+        return false
+      if (filters.kind.length > 0 && !filters.kind.includes((r.kind ?? '').toLowerCase()))
+        return false
       if (filters.due === 'overdue' && !(open(r) && r.dueOn !== null && r.dueOn < ctx.today))
         return false
       if (

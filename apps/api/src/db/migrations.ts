@@ -770,6 +770,35 @@ const MIGRATIONS: readonly { id: string; sql: string }[] = [
       CREATE INDEX import_refs_batch ON import_refs (created_batch, kind);
     `,
   },
+  {
+    // Dashboards people build (docs/dashboards-plan.md). Expand only: two new tables.
+    id: '0018_dashboards',
+    sql: `
+      CREATE TABLE dashboards (
+        id          text PRIMARY KEY,
+        owner_id    text NOT NULL REFERENCES users (id),
+        name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        shared      boolean NOT NULL DEFAULT false,
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        updated_at  timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX dashboards_owner ON dashboards (owner_id);
+      -- A widget counts the items its query matches. The query is an Items list filter, copied
+      -- from a saved view when the widget is made, so deleting the view does not break it.
+      CREATE TABLE dashboard_widgets (
+        id            text PRIMARY KEY,
+        dashboard_id  text NOT NULL REFERENCES dashboards (id) ON DELETE CASCADE,
+        position      integer NOT NULL,
+        width         integer NOT NULL DEFAULT 1 CHECK (width IN (1, 2)),
+        title         text NOT NULL CHECK (length(title) BETWEEN 1 AND 60),
+        kind          text NOT NULL CHECK (kind IN ('number', 'breakdown', 'pivot', 'list',
+                        'created_done', 'trend')),
+        query         text NOT NULL DEFAULT '' CHECK (length(query) <= 4000),
+        settings      jsonb NOT NULL DEFAULT '{}'
+      );
+      CREATE INDEX dashboard_widgets_dashboard ON dashboard_widgets (dashboard_id, position);
+    `,
+  },
 ]
 
 export async function migrate(db: Db): Promise<string[]> {

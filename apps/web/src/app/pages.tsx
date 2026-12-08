@@ -6,6 +6,7 @@ import { HomePage, ItemFullPage, ProjectPage, TeamBoardPage } from './boards'
 import { SettingsPage } from './settings'
 import { InboxPage } from './inbox'
 import { DashboardPage, PlanPage, RequestsPage } from './views'
+import { BoardPage } from './dashboards'
 import { KitPage } from './KitPage'
 import { ItemsPage } from './items'
 import { AdminPage } from './admin'
@@ -54,6 +55,8 @@ export function PageFor({ route }: { route: MRoute }) {
       return <PlanPage />
     case 'dashboard':
       return <DashboardPage />
+    case 'board':
+      return <BoardPage id={route.id} />
     case 'requests':
       return <RequestsPage />
     case 'settings':

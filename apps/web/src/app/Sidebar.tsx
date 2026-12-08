@@ -107,7 +107,7 @@ export function Sidebar({ route, open, onSearch, onNavigate }: SidebarProps) {
         </NavLink>
         <NavLink
           href={hrefFor({ page: 'dashboard' })}
-          active={is('dashboard')}
+          active={is('dashboard') || is('board')}
           icon={<BarChart3 size={18} aria-hidden="true" />}
         >
           Dashboard

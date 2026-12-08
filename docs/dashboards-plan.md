@@ -7,8 +7,9 @@
   <tr><td valign="middle"><b>Subject</b></td><td valign="middle">What a dashboard is, the widgets it can hold, who may create and share one, and how it is built</td></tr>
 </table>
 
-**Status: DRAFT for the owner's approval.** Nothing is built. It becomes `specs/custom-dashboards.md`
-once approved. It adds to `specs/dashboards.md` (the fixed flow charts) and replaces nothing.
+**Status: APPROVED by the owner on 8 December 2026**, with every proposal in section 7 accepted.
+Step 1 of section 6 is built. One thing changed in the building: no new permission actions were
+needed (section 4).
 
 ---
 
@@ -62,9 +63,10 @@ right for NP, NDAP and ND2 from the first day.
   <tr><td valign="middle">Open a private dashboard</td><td valign="middle">Its creator only</td></tr>
 </table>
 
-This adds two actions to the permission layer, `dashboard.create` and `dashboard.manage`. The
-permission matrix is the owner's document, so the change is proposed in the new spec for the
-owner to fold in.
+As built, this needed no change to the permission layer or its matrix. Creating a dashboard asks
+for `team.config.edit` on some team, which is what team admins and org admins already have.
+Changing one asks that the person is its creator, or has `org.config.edit`. Counting items asks
+`item.view`, as the Items list does.
 
 ## 5. How it is built
 
