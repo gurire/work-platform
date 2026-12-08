@@ -12,6 +12,7 @@ import { workApi, type CoreProject, type CoreTeam, type SearchResult } from './c
 import { Sidebar } from './Sidebar'
 import { INBOX_WHAT } from './inbox'
 import { isTyping } from './items'
+import { VersionBadge } from './version'
 
 const inboxWhat = (kind: string) => {
   const what = INBOX_WHAT[kind] ?? kind
@@ -260,6 +261,7 @@ function Shell() {
                 Turn on desktop pop-ups
               </button>
             ) : null}
+            <VersionBadge />
             <span
               className="mx-live"
               title={

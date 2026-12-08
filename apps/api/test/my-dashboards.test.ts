@@ -17,7 +17,7 @@ let bundle: FakeBundle
 
 async function call(
   user: string,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   url: string,
   payload?: object,
 ) {
@@ -326,5 +326,52 @@ describe('dashboards over time', () => {
     expect((await bad({ period: 'day' })).status).toBe(400)
     expect((await bad({ period: 'week', span: 5000 })).status).toBe(400)
     expect((await bad({ period: 'week', by: 'nonsense' })).status).toBe(400)
+  })
+})
+
+describe('arranging and copying dashboards', () => {
+  let id = ''
+  const titles = async (who: string, board = id) =>
+    (await call(who, 'GET', `/core/dashboards/${board}`)).body.widgets.map((w: any) => w.title)
+  const widgetIds = async () =>
+    (await call('boss', 'GET', `/core/dashboards/${id}`)).body.widgets.map((w: any) => w.id)
+
+  beforeAll(async () => {
+    const made = await call('boss', 'POST', '/core/dashboards', { name: 'Arrange', shared: true })
+    id = made.body.id
+    for (const title of ['One', 'Two', 'Three'])
+      await call('boss', 'POST', `/core/dashboards/${id}/widgets`, { title, kind: 'number' })
+  })
+
+  it('saves a new order, for those who may change the dashboard', async () => {
+    const [one, two, three] = await widgetIds()
+    const put = (who: string, ids: string[]) =>
+      call(who, 'PUT', `/core/dashboards/${id}/order`, { ids })
+    expect((await put('lead', [three, one, two])).status).toBe(403)
+    expect((await put('boss', [three, one, two])).status).toBe(200)
+    expect(await titles('boss')).toEqual(['Three', 'One', 'Two'])
+    // The order must name every widget of this dashboard exactly once.
+    expect((await put('boss', [one, two])).status).toBe(400)
+    expect((await put('boss', [one, one, two])).status).toBe(400)
+    expect((await put('boss', [one, two, 'someone-elses'])).status).toBe(400)
+    expect(await titles('boss')).toEqual(['Three', 'One', 'Two'])
+  })
+
+  it('gives a lead a private copy to change, and nobody else', async () => {
+    expect((await call('mem', 'POST', `/core/dashboards/${id}/copy`)).status).toBe(403)
+    const copy = await call('lead', 'POST', `/core/dashboards/${id}/copy`)
+    expect(copy.status).toBe(201)
+    expect(copy.body.name).toBe('Copy of Arrange')
+    const mine = (await call('lead', 'GET', `/core/dashboards/${copy.body.id}`)).body
+    expect(mine).toMatchObject({ shared: false, mine: true, canEdit: true })
+    expect(await titles('lead', copy.body.id)).toEqual(['Three', 'One', 'Two'])
+    // The copy is private, and the original is untouched.
+    expect((await call('boss', 'GET', `/core/dashboards/${copy.body.id}`)).status).toBe(404)
+    expect(await titles('boss')).toEqual(['Three', 'One', 'Two'])
+  })
+
+  it('does not copy a dashboard the person cannot open', async () => {
+    const hidden = await call('boss', 'POST', '/core/dashboards', { name: 'Private' })
+    expect((await call('lead', 'POST', `/core/dashboards/${hidden.body.id}/copy`)).status).toBe(404)
   })
 })

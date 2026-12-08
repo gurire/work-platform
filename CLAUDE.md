@@ -27,4 +27,6 @@ TypeScript monorepo (pnpm), self-hosted on AWS via CDK. Dev and prod live in one
 - Never deploy from a session. Dev deploys from `main` via GitHub Actions; prod is a manual, approved run.
 - No AWS credentials, `.env` files or real client/Jira data in sessions. Use generated sample data.
 - New dependencies: prefer well-known packages, check the name carefully, and keep `pnpm check:licenses` green.
+- Every branch that changes what people see adds its notes to `apps/web/src/app/releases.ts`: a new
+  version (feature = middle number, fix = last number), or the newest entry if that has not shipped.
 - When a change alters a design decision, update or add an ADR in the same PR.
