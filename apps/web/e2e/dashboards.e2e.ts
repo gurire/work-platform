@@ -27,6 +27,14 @@ test('a lead builds a dashboard, and a slice opens exactly its items', async ({ 
   const pivot = page.locator('.mx-widget', { hasText: 'Stage by priority' })
   await expect(pivot.getByRole('columnheader', { name: 'Total' })).toBeVisible()
 
+  // Swapping turns the pivot round: priorities become the rows, and it stays that way.
+  await expect(pivot.getByRole('rowheader', { name: 'Waiting' })).toBeVisible()
+  await pivot.getByRole('button', { name: /Swap rows and columns/ }).click()
+  await expect(pivot.getByRole('rowheader', { name: 'Urgent' })).toBeVisible()
+  await expect(pivot.getByRole('columnheader', { name: 'Waiting' })).toBeVisible()
+  await page.reload()
+  await expect(pivot.getByRole('rowheader', { name: 'Urgent' })).toBeVisible()
+
   if (process.env.SHOT_DIR)
     await page.screenshot({ path: `${process.env.SHOT_DIR}/dashboard-built.png`, fullPage: true })
 
