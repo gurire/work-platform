@@ -29,6 +29,7 @@ import {
   type WidgetSettings,
 } from './core-api'
 import { useAppData, useLoad } from './data'
+import { Columns, LineChart } from './line-chart'
 import { swapPivot } from './pivot-swap'
 import { hrefFor } from './routes'
 
@@ -41,7 +42,24 @@ const KIND_LABEL: Record<WidgetKindName, string> = {
   number: 'Number',
   breakdown: 'Breakdown (pie or bars)',
   pivot: 'Pivot table',
+  created_done: 'Created vs finished',
+  trend: 'Trend over time',
   list: 'List',
+}
+
+/** How far back a chart over time may look. */
+const SPANS: Record<'week' | 'month', [number, string][]> = {
+  week: [
+    [12, 'Last 12 weeks'],
+    [26, 'Last 26 weeks'],
+    [52, 'Last 52 weeks'],
+  ],
+  month: [
+    [6, 'Last 6 months'],
+    [12, 'Last 12 months'],
+    [24, 'Last 24 months'],
+    [60, 'Last 5 years'],
+  ],
 }
 
 const percent = (part: number, whole: number) =>
@@ -136,9 +154,10 @@ function Legend({ buckets, coloured }: { buckets: Bucket[]; coloured: boolean })
   )
 }
 
-function Breakdown({ data, chart }: { data: WidgetData; chart: 'pie' | 'bars' }) {
+function Breakdown({ data, chart }: { data: WidgetData; chart: 'pie' | 'bars' | 'columns' }) {
   const buckets = data.buckets ?? []
   if (buckets.length === 0) return <p className="md-meta">Nothing matches.</p>
+  if (chart === 'columns') return <Columns buckets={buckets} />
   return chart === 'pie' ? (
     <div className="mx-breakdown">
       <Pie buckets={buckets} total={data.total} />
@@ -223,6 +242,25 @@ function ItemList({ data }: { data: WidgetData }) {
   )
 }
 
+function OverTime({ widget, data }: { widget: Widget; data: WidgetData }) {
+  const [cumulative, setCumulative] = useState(widget.settings.cumulative === true)
+  const periods = data.periods ?? []
+  const series = data.series ?? []
+  if (periods.length === 0 || series.length === 0)
+    return <p className="md-meta">Nothing matches.</p>
+  return (
+    <div className="mx-stack">
+      <LineChart
+        periods={periods}
+        series={series}
+        cumulative={cumulative}
+        label={`${widget.title}: ${series.map((s) => s.label).join(', ')} per ${data.period ?? 'week'}`}
+      />
+      <Switch checked={cumulative} onChange={setCumulative} label="Running total" />
+    </div>
+  )
+}
+
 function WidgetCard({
   widget,
   canEdit,
@@ -235,9 +273,18 @@ function WidgetCard({
   /** Saves the swapped sides. Without it the swap is for this visit only. */
   onSwap?: (() => void) | undefined
 }) {
-  // Someone who cannot change the dashboard can still turn a pivot round for themselves.
+  // Someone who cannot change the dashboard can still turn a chart round for themselves.
   const [turned, setTurned] = useState(false)
-  const data = widget.data && turned ? swapPivot(widget.data) : widget.data
+  const isPivot = widget.kind === 'pivot'
+  // Bars can lie flat or stand up; a pie has nothing to swap.
+  const saved = widget.settings.chart
+  const isBars = widget.kind === 'breakdown' && (saved === 'bars' || saved === 'columns')
+  const chart: 'pie' | 'bars' | 'columns' = !isBars
+    ? 'pie'
+    : (saved === 'columns') !== turned
+      ? 'columns'
+      : 'bars'
+  const data = widget.data && isPivot && turned ? swapPivot(widget.data) : widget.data
   return (
     <Card className={widget.width === 2 ? 'mx-widget mx-widget-wide' : 'mx-widget'}>
       <div className="mx-row mx-spread">
@@ -248,10 +295,14 @@ function WidgetCard({
               {data.total} {data.total === 1 ? 'item' : 'items'}
             </a>
           ) : null}
-          {data && widget.kind === 'pivot' ? (
+          {data && (isPivot || isBars) ? (
             <IconButton
               small
-              label={`Swap rows and columns of ${widget.title}`}
+              label={
+                isPivot
+                  ? `Swap rows and columns of ${widget.title}`
+                  : `Swap the axes of ${widget.title}`
+              }
               onClick={() => (onSwap ? onSwap() : setTurned((t) => !t))}
             >
               <ArrowLeftRight size={14} />
@@ -275,9 +326,11 @@ function WidgetCard({
           {data.total}
         </a>
       ) : widget.kind === 'breakdown' ? (
-        <Breakdown data={data} chart={widget.settings.chart === 'bars' ? 'bars' : 'pie'} />
+        <Breakdown data={data} chart={chart} />
       ) : widget.kind === 'pivot' ? (
         <Pivot data={data} />
+      ) : widget.kind === 'created_done' || widget.kind === 'trend' ? (
+        <OverTime widget={widget} data={data} />
       ) : (
         <ItemList data={data} />
       )}
@@ -324,13 +377,26 @@ function AddWidget({ dashboardId, onDone }: { dashboardId: string; onDone: () =>
   const [kind, setKind] = useState<WidgetKindName>('breakdown')
   const [by, setBy] = useState('status')
   const [cols, setCols] = useState('owner')
-  const [chart, setChart] = useState<'pie' | 'bars'>('pie')
+  const [chart, setChart] = useState<'pie' | 'bars' | 'columns'>('pie')
+  const [period, setPeriod] = useState<'week' | 'month'>('month')
+  const [span, setSpan] = useState(12)
+  const [date, setDate] = useState<'created' | 'done' | 'due'>('created')
+  const [split, setSplit] = useState('')
   const [wide, setWide] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const settings: WidgetSettings =
-    kind === 'breakdown' ? { by, chart } : kind === 'pivot' ? { rows: by, cols } : {}
+    kind === 'breakdown'
+      ? { by, chart }
+      : kind === 'pivot'
+        ? { rows: by, cols }
+        : kind === 'created_done'
+          ? { period, span }
+          : kind === 'trend'
+            ? { period, span, date, ...(split ? { by: split } : {}) }
+            : {}
+  const overTime = kind === 'created_done' || kind === 'trend'
   const save = async () => {
     setBusy(true)
     setError(null)
@@ -338,7 +404,7 @@ function AddWidget({ dashboardId, onDone }: { dashboardId: string; onDone: () =>
       await dashboardsApi.addWidget(dashboardId, {
         title: title.trim(),
         kind,
-        width: wide || kind === 'pivot' ? 2 : 1,
+        width: wide || kind === 'pivot' || overTime ? 2 : 1,
         query: source,
         settings,
       })
@@ -454,14 +520,71 @@ function AddWidget({ dashboardId, onDone }: { dashboardId: string; onDone: () =>
               <select
                 className="md-select"
                 value={chart}
-                onChange={(e) => setChart(e.target.value as 'pie' | 'bars')}
+                onChange={(e) => setChart(e.target.value as 'pie' | 'bars' | 'columns')}
               >
                 <option value="pie">Pie</option>
-                <option value="bars">Bars</option>
+                <option value="bars">Bars, lying flat</option>
+                <option value="columns">Bars, standing up</option>
               </select>
             </Field>
           ) : null}
-          {kind !== 'pivot' ? (
+          {kind === 'trend' ? (
+            <Field label="Date to follow">
+              <select
+                className="md-select"
+                value={date}
+                onChange={(e) => setDate(e.target.value as 'created' | 'done' | 'due')}
+              >
+                <option value="created">Created</option>
+                <option value="done">Finished</option>
+                <option value="due">Due</option>
+              </select>
+            </Field>
+          ) : null}
+          {kind === 'trend' ? (
+            <Field label="One line for each" hint="Leave as one line, or split it by a field.">
+              <select
+                className="md-select"
+                value={split}
+                onChange={(e) => setSplit(e.target.value)}
+              >
+                <option value="">Just one line</option>
+                {fieldOptions}
+              </select>
+            </Field>
+          ) : null}
+          {overTime ? (
+            <Field label="Group by">
+              <select
+                className="md-select"
+                value={period}
+                onChange={(e) => {
+                  const next = e.target.value as 'week' | 'month'
+                  setPeriod(next)
+                  setSpan(next === 'week' ? 26 : 12)
+                }}
+              >
+                <option value="week">Week</option>
+                <option value="month">Month</option>
+              </select>
+            </Field>
+          ) : null}
+          {overTime ? (
+            <Field label="How far back">
+              <select
+                className="md-select"
+                value={span}
+                onChange={(e) => setSpan(Number(e.target.value))}
+              >
+                {SPANS[period].map(([n, text]) => (
+                  <option key={n} value={n}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          {kind !== 'pivot' && !overTime ? (
             <Switch checked={wide} onChange={setWide} label="Full width" />
           ) : null}
           {error ? <span className="md-field-error">{error}</span> : null}
@@ -555,14 +678,26 @@ export function BoardPage({ id }: { id: string }) {
               canEdit={d.canEdit}
               onRemove={() => void act(() => dashboardsApi.removeWidget(w.id))}
               onSwap={
-                d.canEdit && w.settings.rows && w.settings.cols
-                  ? () =>
-                      void act(() =>
-                        dashboardsApi.updateWidget(w.id, {
-                          settings: { rows: w.settings.cols ?? '', cols: w.settings.rows ?? '' },
-                        }),
-                      )
-                  : undefined
+                !d.canEdit
+                  ? undefined
+                  : w.kind === 'pivot' && w.settings.rows && w.settings.cols
+                    ? () =>
+                        void act(() =>
+                          dashboardsApi.updateWidget(w.id, {
+                            settings: { rows: w.settings.cols ?? '', cols: w.settings.rows ?? '' },
+                          }),
+                        )
+                    : w.kind === 'breakdown' && w.settings.by && w.settings.chart !== 'pie'
+                      ? () =>
+                          void act(() =>
+                            dashboardsApi.updateWidget(w.id, {
+                              settings: {
+                                by: w.settings.by ?? '',
+                                chart: w.settings.chart === 'columns' ? 'bars' : 'columns',
+                              },
+                            }),
+                          )
+                      : undefined
               }
             />
           ))}

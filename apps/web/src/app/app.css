@@ -1856,3 +1856,55 @@
 .mx-board-name {
   max-width: 320px;
 }
+
+/* Charts over time and upright bars (line-chart.tsx). */
+.mx-line-chart {
+  width: 100%;
+  height: auto;
+}
+.mx-chart-grid {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+.mx-chart-axis {
+  fill: var(--text-2);
+  font-size: 10px;
+}
+.mx-chart-value {
+  fill: var(--text);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.mx-chart-line {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.mx-chart-dot {
+  fill: var(--tone);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.mx-chart-hit {
+  fill: transparent;
+}
+.mx-line-chart a:hover .mx-chart-dot,
+.mx-line-chart a:focus-visible .mx-chart-dot {
+  stroke: var(--text);
+}
+.mx-chart-bar {
+  fill: var(--series-1);
+}
+.mx-line-chart a:hover .mx-chart-bar {
+  opacity: 0.8;
+}
+.mx-chart-legend {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+.mx-chart-legend > span {
+  gap: 6px;
+}

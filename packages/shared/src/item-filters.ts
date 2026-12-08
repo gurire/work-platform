@@ -3,6 +3,7 @@
  * filtering run in the browser (the address bar holds the state) and in the API, so a view can
  * be bookmarked, shared and tested from its query string alone.
  */
+import { localDay } from './metrics.js'
 import {
   emptyCounts,
   PRIORITIES,
@@ -67,6 +68,9 @@ export interface ItemFilters {
   dueTo: string
   createdFrom: string
   createdTo: string
+  /** Finished between these days: when the item entered its Done stage. Cancelled never counts. */
+  doneFrom: string
+  doneTo: string
   files: '' | 'yes' | 'no'
   comments: '' | 'yes' | 'no'
   waiting: '' | 'me' | 'any'
@@ -109,6 +113,8 @@ export function emptyItemFilters(): ItemFilters {
     dueTo: '',
     createdFrom: '',
     createdTo: '',
+    doneFrom: '',
+    doneTo: '',
     files: '',
     comments: '',
     waiting: '',
@@ -185,6 +191,8 @@ export function parseItemFilters(query: string | Record<string, unknown>): ItemF
     dueTo: date(raw['dueTo']),
     createdFrom: date(raw['createdFrom']),
     createdTo: date(raw['createdTo']),
+    doneFrom: date(raw['doneFrom']),
+    doneTo: date(raw['doneTo']),
     files: oneOf(raw['files'], ['', 'yes', 'no'] as const, ''),
     comments: oneOf(raw['comments'], ['', 'yes', 'no'] as const, ''),
     waiting: oneOf(raw['waiting'], ['', 'me', 'any'] as const, ''),
@@ -223,6 +231,8 @@ export function itemFiltersToQuery(filters: ItemFilters): string {
     'dueTo',
     'createdFrom',
     'createdTo',
+    'doneFrom',
+    'doneTo',
     'files',
     'comments',
     'waiting',
@@ -289,6 +299,8 @@ export interface FilterRow {
   /** The name of the item's stage, and its kind, where the caller has them. */
   readonly status?: string
   readonly kind?: string
+  /** When the item was finished (entered a completed Done stage), or null while it is not. */
+  readonly doneAt?: string | null
 }
 
 export interface FilterContext {
@@ -318,6 +330,22 @@ export interface FilterResult {
   /** Pasted keys that match no item the reader can see. */
   readonly missingIds: string[]
 }
+
+/**
+ * The calendar day of a moment in the organisation's time zone. Filters and charts both use
+ * this, so a day means the same in each.
+ */
+export function orgDay(iso: string): string {
+  const known = ORG_DAYS.get(iso)
+  if (known !== undefined) return known
+  const at = Date.parse(iso)
+  const day = Number.isNaN(at) ? iso.slice(0, 10) : localDay(at)
+  // Working a day out is slow enough to notice over thousands of items; remember the answers.
+  if (ORG_DAYS.size >= 100_000) ORG_DAYS.clear()
+  ORG_DAYS.set(iso, day)
+  return day
+}
+const ORG_DAYS = new Map<string, string>()
 
 function addDays(isoDate: string, days: number): string {
   const d = new Date(`${isoDate}T00:00:00Z`)
@@ -408,9 +436,17 @@ export function applyItemFilters(
       if (filters.due === 'none' && r.dueOn !== null) return false
       if (filters.dueFrom && !(r.dueOn !== null && r.dueOn >= filters.dueFrom)) return false
       if (filters.dueTo && !(r.dueOn !== null && r.dueOn <= filters.dueTo)) return false
-      const created = r.createdAt.slice(0, 10)
-      if (filters.createdFrom && created < filters.createdFrom) return false
-      if (filters.createdTo && created > filters.createdTo) return false
+      if (filters.createdFrom || filters.createdTo) {
+        const created = orgDay(r.createdAt)
+        if (filters.createdFrom && created < filters.createdFrom) return false
+        if (filters.createdTo && created > filters.createdTo) return false
+      }
+      if (filters.doneFrom || filters.doneTo) {
+        if (!r.doneAt) return false
+        const done = orgDay(r.doneAt)
+        if (filters.doneFrom && done < filters.doneFrom) return false
+        if (filters.doneTo && done > filters.doneTo) return false
+      }
       if (filters.files && r.files > 0 !== (filters.files === 'yes')) return false
       if (filters.comments && r.comments > 0 !== (filters.comments === 'yes')) return false
       if (filters.waiting === 'me' && !(open(r) && r.waitingOn === ctx.me)) return false
