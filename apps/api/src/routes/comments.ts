@@ -25,10 +25,12 @@ interface CommentRow {
   edited_at: Date | string | null
   deleted_at: Date | string | null
   deleted_by: string | null
+  /** Set on a comment brought in from another tool: such comments are read-only. */
+  body_source: string | null
 }
 
 const COMMENT_COLUMNS =
-  'id, item_id, author_id, body, internal, created_at, edited_at, deleted_at, deleted_by'
+  'id, item_id, author_id, body, internal, created_at, edited_at, deleted_at, deleted_by, body_source'
 
 const bodySchema = { type: 'string', minLength: 1, maxLength: MAX_COMMENT_LENGTH } as const
 const idParams = {
@@ -56,6 +58,8 @@ export function registerCommentRoutes(
           createdBy: c.author_id,
         }).allowed
         const deleted = c.deleted_at !== null
+        // An imported comment is part of the record of the tool it came from (specs/import.md).
+        const imported = c.body_source !== null
         return {
           id: String(c.id),
           authorId: c.author_id,
@@ -66,8 +70,9 @@ export function registerCommentRoutes(
           editedAt: c.edited_at ? iso(c.edited_at) : null,
           deletedAt: c.deleted_at ? iso(c.deleted_at) : null,
           deletedBy: c.deleted_by,
-          canEdit: !deleted && own,
-          canDelete: !deleted && (own || canDeleteAny),
+          ...(imported ? { imported: true } : {}),
+          canEdit: !deleted && !imported && own,
+          canDelete: !deleted && !imported && (own || canDeleteAny),
         }
       }),
     }
@@ -193,6 +198,7 @@ export function registerCommentRoutes(
         return reply.code(403).send({ error: 'forbidden' })
       }
       if (comment.deleted_at !== null) return reply.code(409).send({ error: 'deleted' })
+      if (comment.body_source !== null) return reply.code(403).send({ error: 'imported_comment' })
       const body = request.body.body.trim()
       if (body === '') return reply.code(400).send({ error: 'empty_comment' })
       if (body !== comment.body) {
@@ -233,6 +239,7 @@ export function registerCommentRoutes(
       const any = decide(principal, 'comment.deleteAny', target).allowed
       if (!own && !any) return reply.code(403).send({ error: 'forbidden' })
       if (comment.deleted_at !== null) return reply.code(409).send({ error: 'deleted' })
+      if (comment.body_source !== null) return reply.code(403).send({ error: 'imported_comment' })
       await db.transaction(async (tx) => {
         await tx.query(
           'INSERT INTO comment_versions (comment_id, body, replaced_by) VALUES ($1, $2, $3)',

@@ -1605,3 +1605,62 @@
 .mx-imported-table .mx-center {
   text-align: center;
 }
+
+/* Text with simple formatting (rich-text.tsx). */
+.mx-rich {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mx-rich p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.mx-rich a {
+  color: var(--accent-text);
+}
+.mx-rich-heading {
+  font-weight: 600;
+  font-size: 14px;
+}
+.mx-rich-list {
+  margin: 0;
+  padding-left: 22px;
+}
+.mx-rich-quote {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border-strong);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+.mx-rich-code,
+.mx-rich-pre {
+  font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  font-size: 12.5px;
+  background: var(--surface-2);
+  border-radius: 4px;
+}
+.mx-rich-code {
+  padding: 1px 4px;
+}
+.mx-rich-pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.mx-rich-rule {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  margin: 2px 0;
+}
+.mx-description {
+  padding: 12px 14px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+}

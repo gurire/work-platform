@@ -16,7 +16,7 @@ let db: Db
 let app: FastifyInstance
 let bundle: FakeBundle
 
-async function call(method: 'GET' | 'PATCH' | 'POST', url: string, payload?: object) {
+async function call(method: 'GET' | 'PATCH' | 'POST' | 'DELETE', url: string, payload?: object) {
   const res = await app.inject({
     method,
     url,
@@ -122,7 +122,7 @@ describe('imported things in the app', () => {
     ])
   })
 
-  it('lets the development sample data arrive beside an import', async () => {
+  it('gives a development database sample people beside an import, and leaves the import alone', async () => {
     const other = await createPgliteDb()
     await migrate(other)
     await runImport(other, folderBundle(bundle.dir), {
@@ -130,16 +130,49 @@ describe('imported things in the app', () => {
       batchId: 'beside',
       files: memoryFileStore(),
     })
+    const snapshot = () =>
+      other.query(
+        `SELECT w.key, w.assignee_id, w.created_at, w.updated_at, w.status_id, w.fields,
+           (SELECT count(*)::int FROM stage_history h WHERE h.item_id = w.id) AS passes
+         FROM work_items w ORDER BY w.key`,
+      )
+    const before = await snapshot()
     await seedDevData(other, 20, 5)
     const [people] = await other.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM users WHERE kind = 'person'",
     )
     expect(people!.n).toBeGreaterThan(0)
-    const [imported] = await other.query<{ n: number }>(
-      "SELECT count(*)::int AS n FROM work_items WHERE team_id IN ('FA', 'FB2')",
-    )
-    expect(imported!.n).toBe(8)
+    // No sample items, and nothing about the imported ones has changed.
+    expect(await snapshot()).toEqual(before)
     await other.close()
+  })
+
+  it('keeps imported comments read-only, for everyone', async () => {
+    const { body } = await call('GET', '/items/FA-1/comments')
+    expect(body.comments).toHaveLength(3)
+    for (const c of body.comments) {
+      expect(c.imported).toBe(true)
+      expect(c.canEdit).toBe(false)
+      expect(c.canDelete).toBe(false)
+    }
+    const id = body.comments[0].id
+    expect((await call('PATCH', `/comments/${id}`, { body: 'changed' })).status).toBe(403)
+    expect((await call('DELETE', `/comments/${id}`)).status).toBe(403)
+    // A comment written in the app on the same item is the author's own, as ever.
+    const added = await call('POST', '/items/FA-1/comments', { body: 'written here' })
+    expect(added.status).toBeLessThan(300)
+    const after = await call('GET', '/items/FA-1/comments')
+    const mine = after.body.comments.find((c: any) => !c.imported)
+    expect(mine).toMatchObject({ canEdit: true, canDelete: true })
+    expect(after.body.comments.filter((c: any) => c.imported)).toHaveLength(3)
+  })
+
+  it('says who created an imported item, and when it was created and last updated', async () => {
+    const { body } = await call('GET', '/core/items/FA-1/imported')
+    const [bob] = await db.query<{ id: string }>("SELECT id FROM users WHERE name = 'Bob Sample'")
+    expect(body.details.creatorId).toBe(bob!.id)
+    expect(body.details.createdAt).toBe('2024-03-01T09:00:00.000Z')
+    expect(body.details.updatedAt).toBe('2024-03-05T10:30:00.000Z')
   })
 
   it('gives a placeholder nothing new to own', async () => {

@@ -12,6 +12,15 @@ const SYSTEM_NAME: Record<string, string> = { userback: 'Userback' }
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
+const moment = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
 /** 95 → "1h 35m". Logged time is whole minutes. */
 export function duration(minutes: number): string {
   const h = Math.floor(minutes / 60)
@@ -32,9 +41,11 @@ export function ImportedPanel({ itemId }: { itemId: string }) {
   const facts: [string, string][] = []
   if (d?.type) facts.push(['Type', d.type])
   if (d?.reporterId) facts.push(['Reporter', nameOf(people, d.reporterId) ?? '—'])
+  if (d?.creatorId) facts.push(['Creator', nameOf(people, d.creatorId) ?? '—'])
   if (d?.priority) facts.push([`Priority in ${source}`, d.priority])
   if (d?.resolution) facts.push(['Resolution', d.resolution])
-  if (d?.resolvedAt) facts.push(['Resolved', day(d.resolvedAt)])
+  if (d) facts.push(['Created', moment(d.createdAt)], ['Updated', moment(d.updatedAt)])
+  if (d?.resolvedAt) facts.push(['Resolved', moment(d.resolvedAt)])
   if (d?.statusThere) facts.push([`Status when ${source} closed`, d.statusThere])
   if (d?.parentNotImported) facts.push(['Parent (not imported)', d.parentNotImported])
   if (d?.watchers) facts.push(['Watchers', String(d.watchers)])
@@ -67,6 +78,7 @@ export function ImportedPanel({ itemId }: { itemId: string }) {
             )}
             <span className="mx-grow md-meta">
               {x.present === false ? `No longer in ${name}` : x.status ? `${x.status} there` : null}
+              {x.matchedBy ? ` · matched by ${x.matchedBy}` : ''}
             </span>
           </div>
         )
