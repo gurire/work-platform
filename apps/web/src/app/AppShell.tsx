@@ -161,6 +161,8 @@ function titleFor(route: MRoute, projects: CoreProject[], teams: CoreTeam[]): st
       return 'People and teams'
     case 'plan':
       return 'Calendar and workload'
+    case 'board':
+      return 'Dashboard'
     case 'kit':
       return 'Component kit'
     case 'not-found':

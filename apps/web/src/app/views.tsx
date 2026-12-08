@@ -14,6 +14,7 @@ import {
 import { viewsApi, type IntakeForm, type RequestView } from './core-api'
 import { nameOf, useAppData, useLoad } from './data'
 import { hrefFor } from './routes'
+import { BoardsList } from './dashboards'
 import { shortDate } from './work'
 
 const iso = (d: Date) =>
@@ -252,21 +253,41 @@ function Workload({ team }: { team: string }) {
 
 /* ---------- Dashboard ---------- */
 
+/** The Dashboard page: the fixed overview, and the dashboards people have built. */
 export function DashboardPage() {
+  const [tab, setTab] = useState<'boards' | 'overview'>('boards')
+  return (
+    <div className="mx-page mx-page-wide">
+      <header className="mx-page-head">
+        <h1 className="md-h1">Dashboards</h1>
+        <p className="mx-intro">Pages of charts built from saved views, and the overview.</p>
+      </header>
+      <Tabs
+        label="Dashboards"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'boards', label: 'Dashboards' },
+          { id: 'overview', label: 'Overview' },
+        ]}
+      />
+      {tab === 'boards' ? <BoardsList /> : <OverviewPage />}
+    </div>
+  )
+}
+
+function OverviewPage() {
   const { teams, people } = useAppData()
   const [team, setTeam] = useState('')
   const data = useLoad(() => viewsApi.dashboard(team || undefined), `dash:${team}`)
   const d = data.data
   const max = Math.max(1, ...(d?.people ?? []).map((p) => p.waiting + p.doing + p.review))
   return (
-    <div className="mx-page mx-page-wide">
-      <header className="mx-page-head mx-head-row">
-        <div>
-          <h1 className="md-h1">Dashboard</h1>
-          <p className="mx-intro">How far along each project is, and who has what.</p>
-        </div>
+    <div className="mx-stack">
+      <div className="mx-head-row">
+        <p className="mx-intro">How far along each project is, and who has what.</p>
         <TeamFilter value={team} onChange={setTeam} />
-      </header>
+      </div>
       {data.error ? <p className="md-field-error">{data.error}</p> : null}
       <div className="mx-tiles">
         {[

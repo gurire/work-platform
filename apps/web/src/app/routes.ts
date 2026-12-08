@@ -12,6 +12,8 @@ export type MRoute =
   | { page: 'items'; query: string }
   | { page: 'plan' }
   | { page: 'dashboard' }
+  /** One dashboard somebody built. */
+  | { page: 'board'; id: string }
   | { page: 'requests' }
   | { page: 'settings'; teamId?: string }
   | { page: 'kit' }
@@ -62,6 +64,7 @@ export function parseMRoute(hash: string): MRoute {
   }
   if (parts.length === 2 && second) {
     if (first === 'projects') return { page: 'project', id: second }
+    if (first === 'dashboards') return { page: 'board', id: second }
     if (first === 'teams') return { page: 'team', id: second }
     if (first === 'items' && ITEM_KEY.test(second)) return { page: 'item', key: second }
     if (first === 'settings') return { page: 'settings', teamId: second }
@@ -77,6 +80,8 @@ export function hrefFor(route: MRoute): string {
       return `${PREFIX}/projects/${encodeURIComponent(route.id)}`
     case 'team':
       return `${PREFIX}/teams/${encodeURIComponent(route.id)}`
+    case 'board':
+      return `${PREFIX}/dashboards/${encodeURIComponent(route.id)}`
     case 'item':
       return `${PREFIX}/items/${route.key}`
     case 'items':

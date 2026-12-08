@@ -930,3 +930,99 @@ export const adminApi = {
       method: 'DELETE',
     }),
 }
+
+/* ---------- Dashboards people build (docs/dashboards-plan.md) ---------- */
+
+export type WidgetKindName = 'number' | 'breakdown' | 'pivot' | 'list'
+
+export interface WidgetSettings {
+  by?: string
+  chart?: 'pie' | 'bars'
+  rows?: string
+  cols?: string
+}
+
+export interface Bucket {
+  value: string
+  label: string
+  count: number
+  /** The Items list filter for this slice; null when it cannot be opened as one. */
+  query: string | null
+}
+
+export interface WidgetData {
+  total: number
+  query: string
+  buckets?: Bucket[]
+  cols?: { value: string; label: string; total: number; query: string | null }[]
+  rows?: {
+    value: string
+    label: string
+    total: number
+    query: string | null
+    cells: { count: number; query: string | null }[]
+  }[]
+  items?: {
+    key: string
+    title: string
+    stage: string
+    stageType: StageType
+    owner: string | null
+  }[]
+}
+
+export interface Widget {
+  id: string
+  title: string
+  kind: WidgetKindName | string
+  width: number
+  query: string
+  settings: WidgetSettings
+  data?: WidgetData
+  /** Why it shows nothing: usually a field this reader cannot see. */
+  unavailable?: string
+}
+
+export interface DashboardSummary {
+  id: string
+  name: string
+  shared: boolean
+  mine: boolean
+  owner: string
+  widgets: number
+  canEdit: boolean
+}
+
+export interface DashboardView {
+  id: string
+  name: string
+  shared: boolean
+  mine: boolean
+  canEdit: boolean
+  widgets: Widget[]
+}
+
+export const dashboardsApi = {
+  list: () => request<{ canCreate: boolean; dashboards: DashboardSummary[] }>('/core/dashboards'),
+  fields: () =>
+    request<{ fields: { value: string; label: string }[] }>('/core/dashboard-fields').then(
+      (b) => b.fields,
+    ),
+  get: (id: string) => request<DashboardView>(`/core/dashboards/${enc(id)}`),
+  create: (name: string) => request<{ id: string }>('/core/dashboards', json('POST', { name })),
+  update: (id: string, change: { name?: string; shared?: boolean }) =>
+    request<unknown>(`/core/dashboards/${enc(id)}`, json('PATCH', change)),
+  remove: (id: string) => request<unknown>(`/core/dashboards/${enc(id)}`, { method: 'DELETE' }),
+  addWidget: (
+    id: string,
+    widget: {
+      title: string
+      kind: WidgetKindName
+      width: number
+      query: string
+      settings: WidgetSettings
+    },
+  ) => request<{ id: string }>(`/core/dashboards/${enc(id)}/widgets`, json('POST', widget)),
+  removeWidget: (id: string) =>
+    request<unknown>(`/core/dashboard-widgets/${enc(id)}`, { method: 'DELETE' }),
+}

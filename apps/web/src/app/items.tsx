@@ -820,6 +820,32 @@ export function ItemsPage({ query }: { query: string }) {
 
       {note ? <Banner title="Done.">{note}</Banner> : null}
 
+      {filters.status.length > 0 || filters.kind.length > 0 ? (
+        // Filters that arrive from a dashboard: shown, and removable, so the list never
+        // looks unfiltered when it is not.
+        <div className="mx-row" aria-label="Filters from a dashboard">
+          {filters.status.map((value) => (
+            <button
+              key={`s:${value}`}
+              type="button"
+              className="mx-filter-btn mx-filter-on"
+              onClick={() => go({ status: filters.status.filter((v) => v !== value) })}
+            >
+              Stage: {value} ×
+            </button>
+          ))}
+          {filters.kind.map((value) => (
+            <button
+              key={`k:${value}`}
+              type="button"
+              className="mx-filter-btn mx-filter-on"
+              onClick={() => go({ kind: filters.kind.filter((v) => v !== value) })}
+            >
+              Kind: {value} ×
+            </button>
+          ))}
+        </div>
+      ) : null}
       {data && data.missingIds.length > 0 ? (
         <Banner title={`${data.missingIds.length} not found.`}>
           <span className="mx-mono">{data.missingIds.join(', ')}</span>. Either the key is wrong or
