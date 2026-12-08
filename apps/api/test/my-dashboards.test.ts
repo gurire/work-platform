@@ -128,6 +128,31 @@ describe('dashboards people build', () => {
     expect(p.rows[1].cells[0].query).toBeNull()
   })
 
+  it('swaps the rows and columns of a pivot, for its owner only', async () => {
+    const before = (await call('lead', 'GET', `/core/dashboards/${id}`)).body.widgets[1]
+    const swapped = { rows: before.settings.cols, cols: before.settings.rows }
+    expect(
+      (await call('mem', 'PATCH', `/core/dashboard-widgets/${before.id}`, { settings: swapped }))
+        .status,
+    ).toBe(404) // private dashboard: it does not exist for anyone else
+    expect(
+      (await call('lead', 'PATCH', `/core/dashboard-widgets/${before.id}`, { settings: swapped }))
+        .status,
+    ).toBe(200)
+    const after = (await call('lead', 'GET', `/core/dashboards/${id}`)).body.widgets[1].data
+    expect(after.rows.map((r: any) => [r.label, r.total])).toEqual([
+      ['Task', 2],
+      ['Bug', 1],
+      ['Epic', 1],
+    ])
+    expect(after.cols.map((c: any) => c.label)).toEqual(['Testing', 'Closed', 'Parked'])
+    expect(after.total).toBe(4)
+    // Back again, so the tests below see it as it was.
+    await call('lead', 'PATCH', `/core/dashboard-widgets/${before.id}`, {
+      settings: before.settings,
+    })
+  })
+
   it('offers a team’s own pick fields to count by, and refuses anything else', async () => {
     const fields = (await call('boss', 'GET', '/core/dashboard-fields')).body.fields
     expect(fields.map((f: any) => f.value)).toEqual(

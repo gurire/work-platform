@@ -6,7 +6,7 @@
  * separation on this app's dark and light surfaces; every chart also lists its numbers as text,
  * so no value is carried by colour alone.
  */
-import { Plus, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { DASH_LIMITS } from '@wm/shared'
 import type { ReactNode } from 'react'
@@ -29,6 +29,7 @@ import {
   type WidgetSettings,
 } from './core-api'
 import { useAppData, useLoad } from './data'
+import { swapPivot } from './pivot-swap'
 import { hrefFor } from './routes'
 
 const itemsHref = (query: string) => hrefFor({ page: 'items', query })
@@ -226,12 +227,17 @@ function WidgetCard({
   widget,
   canEdit,
   onRemove,
+  onSwap,
 }: {
   widget: Widget
   canEdit: boolean
   onRemove: () => void
+  /** Saves the swapped sides. Without it the swap is for this visit only. */
+  onSwap?: (() => void) | undefined
 }) {
-  const data = widget.data
+  // Someone who cannot change the dashboard can still turn a pivot round for themselves.
+  const [turned, setTurned] = useState(false)
+  const data = widget.data && turned ? swapPivot(widget.data) : widget.data
   return (
     <Card className={widget.width === 2 ? 'mx-widget mx-widget-wide' : 'mx-widget'}>
       <div className="mx-row mx-spread">
@@ -241,6 +247,15 @@ function WidgetCard({
             <a className="md-meta" href={itemsHref(data.query)}>
               {data.total} {data.total === 1 ? 'item' : 'items'}
             </a>
+          ) : null}
+          {data && widget.kind === 'pivot' ? (
+            <IconButton
+              small
+              label={`Swap rows and columns of ${widget.title}`}
+              onClick={() => (onSwap ? onSwap() : setTurned((t) => !t))}
+            >
+              <ArrowLeftRight size={14} />
+            </IconButton>
           ) : null}
           {canEdit ? (
             <IconButton small label={`Remove ${widget.title}`} onClick={onRemove}>
@@ -539,6 +554,16 @@ export function BoardPage({ id }: { id: string }) {
               widget={w}
               canEdit={d.canEdit}
               onRemove={() => void act(() => dashboardsApi.removeWidget(w.id))}
+              onSwap={
+                d.canEdit && w.settings.rows && w.settings.cols
+                  ? () =>
+                      void act(() =>
+                        dashboardsApi.updateWidget(w.id, {
+                          settings: { rows: w.settings.cols ?? '', cols: w.settings.rows ?? '' },
+                        }),
+                      )
+                  : undefined
+              }
             />
           ))}
         </div>

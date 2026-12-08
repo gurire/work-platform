@@ -1023,6 +1023,10 @@ export const dashboardsApi = {
       settings: WidgetSettings
     },
   ) => request<{ id: string }>(`/core/dashboards/${enc(id)}/widgets`, json('POST', widget)),
+  updateWidget: (
+    id: string,
+    change: { title?: string; width?: number; settings?: WidgetSettings },
+  ) => request<unknown>(`/core/dashboard-widgets/${enc(id)}`, json('PATCH', change)),
   removeWidget: (id: string) =>
     request<unknown>(`/core/dashboard-widgets/${enc(id)}`, { method: 'DELETE' }),
 }
