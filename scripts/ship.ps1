@@ -1,8 +1,10 @@
 # Ships one branch: push, open a pull request, wait for checks, merge, update main.
-# Usage:  pnpm ship <branch-name>
-# It stops and asks before merging, so you still review what is going in.
+# Usage:  pnpm ship <branch-name>        asks before merging
+#         pnpm ship <branch-name> -y     merges without asking
+# Either way it is you who runs it: merging deploys, and that stays a person's decision.
 param(
-  [Parameter(Mandatory = $true)][string]$Branch
+  [Parameter(Mandatory = $true)][string]$Branch,
+  [Alias('y')][switch]$Yes
 )
 
 function Step([string]$Text) { Write-Host "`n== $Text" -ForegroundColor Cyan }
@@ -38,8 +40,12 @@ Step 'Files in this pull request'
 gh pr diff $Branch --name-only
 Write-Host ''
 gh pr view $Branch --json url --jq '.url'
-$answer = Read-Host "`nMerge this once the checks pass? (y/n)"
-if ($answer -ne 'y') { Fail 'Not merged. The pull request stays open on GitHub.' }
+if ($Yes) {
+  Write-Host "`nMerging once the checks pass (-y)."
+} else {
+  $answer = Read-Host "`nMerge this once the checks pass? (y/n)"
+  if ($answer -ne 'y') { Fail 'Not merged. The pull request stays open on GitHub.' }
+}
 
 Step 'Waiting for GitHub checks'
 $started = $false
