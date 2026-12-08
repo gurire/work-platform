@@ -32,6 +32,18 @@ describe('the live import command', () => {
     ])
   })
 
+  it('recognises the app restarting after a deploy', () => {
+    expect(
+      script.appIsRestarting(
+        'OCI runtime exec failed: exec failed: cannot exec in a stopped container: unknown',
+      ),
+    ).toBe(true)
+    expect(script.appIsRestarting('Error response from daemon: No such container: wm-api')).toBe(
+      true,
+    )
+    expect(script.appIsRestarting('Verified: everything matches.')).toBe(false)
+  })
+
   it('refuses a batch ID that could change the command', () => {
     for (const batch of ['live 1', 'x; rm -rf /', '../up', 'A', ''])
       expect(() => script.parseArgs(['apply', '--batch', batch])).toThrow(/batch/)

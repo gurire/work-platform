@@ -61,6 +61,22 @@ export async function seedDevData(db: Db, itemCount = 2000, pipelineCount = 300)
   )
   if (Number(existing[0]?.count ?? 0) > 0) return
 
+  // A development database that holds an import gets the sample people only, so there is
+  // someone to sign in as. The sample items are left out: several of the steps below rewrite
+  // owners, dates and stage history across every item, and imported ones must stay as imported.
+  const [holdsImport] = await db.query(
+    'SELECT 1 FROM work_items WHERE imported IS NOT NULL LIMIT 1',
+  )
+  if (holdsImport) {
+    for (const [index, user] of SAMPLE_USERS.entries())
+      await db.query('INSERT INTO users (id, name, org_role) VALUES ($1, $2, $3)', [
+        user.id,
+        user.name,
+        index === 0 ? 'org_admin' : index === SAMPLE_USERS.length - 1 ? 'viewer' : 'member',
+      ])
+    return
+  }
+
   const teams = [
     { id: 'ENG', name: 'Engineering', isPrivate: false },
     { id: 'WEB', name: 'Web', isPrivate: false },

@@ -279,6 +279,8 @@ export interface CommentView {
   deletedAt: string | null
   canEdit: boolean
   canDelete: boolean
+  /** Brought in from another tool: read-only. */
+  imported?: boolean
 }
 
 export interface ReviewRound {
@@ -798,6 +800,9 @@ export interface ImportedInfo {
     resolvedAt: string | null
     statusThere: string | null
     reporterId: string | null
+    creatorId: string | null
+    createdAt: string
+    updatedAt: string
     watchers: number | null
     parentNotImported: string | null
   } | null

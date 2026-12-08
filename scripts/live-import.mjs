@@ -59,6 +59,13 @@ export function serverCommands(action, { bucket, batch, force }) {
   }
 }
 
+/** Docker's ways of saying the app container is being replaced or is not up yet. */
+export function appIsRestarting(output) {
+  return /cannot exec in a stopped container|is not running|No such container|is restarting/i.test(
+    output,
+  )
+}
+
 function aws(args, options, { inherit = false } = {}) {
   const full = [...args, '--profile', options.profile, '--region', options.region]
   if (inherit) {
@@ -150,6 +157,13 @@ async function onServer(action, options, target) {
     console.log('')
     if (result.StandardOutputContent) console.log(result.StandardOutputContent.trimEnd())
     if (result.StandardErrorContent) console.error(result.StandardErrorContent.trimEnd())
+    if (
+      appIsRestarting(`${result.StandardOutputContent ?? ''}${result.StandardErrorContent ?? ''}`)
+    )
+      console.error(
+        'The app on the server was restarting, which happens for a minute or two after a deploy. ' +
+          'Nothing was changed. Wait a minute and run the same command again.',
+      )
     console.log(`Finished: ${result.Status}`)
     // "Failed" also covers the importer refusing to run (a blocked import) or a verify that
     // found differences: what it printed above says which.

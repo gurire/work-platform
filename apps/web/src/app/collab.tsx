@@ -1,16 +1,18 @@
 import { Paperclip, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { commentSegments, describeRule, type ScheduleRule } from '@wm/shared'
+import { describeRule, type ScheduleRule } from '@wm/shared'
 import { Avatar, Button, EmptyState, IconButton, RunTag, StatusTag } from '../design/components'
 import { workApi, type CoreItem, type CoreTeam } from './core-api'
 import { nameOf, useAppData, useLoad } from './data'
 import { shortDate } from './work'
 import { Thumbs } from './files'
+import { RichText } from './rich-text'
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
     day: 'numeric',
     month: 'short',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   })
@@ -34,24 +36,39 @@ function useRun() {
 export function Description({ item, canEdit }: { item: CoreItem; canEdit: boolean }) {
   const loaded = useLoad(() => workApi.description(item.id), item.id)
   const { error, run } = useRun()
+  const [editing, setEditing] = useState(false)
   if (loaded.data === null && !loaded.error) return null
+  const text = loaded.data ?? ''
+  // Text that is there is shown formatted; the box to type in opens on Edit, or when it is empty.
+  const showBox = canEdit && (editing || text === '')
   return (
     <section className="mx-stack" aria-label="Description">
-      <h3 className="mx-h3">Description</h3>
-      <textarea
-        className="md-textarea"
-        aria-label="Description"
-        placeholder={
-          canEdit ? 'What this item is about, and what done looks like' : 'No description'
-        }
-        defaultValue={loaded.data ?? ''}
-        readOnly={!canEdit}
-        onBlur={(e) => {
-          const text = e.currentTarget.value
-          if (text !== (loaded.data ?? ''))
-            void run(() => workApi.setDescription(item.id, text), loaded.reload)
-        }}
-      />
+      <div className="mx-row mx-spread">
+        <h3 className="mx-h3">Description</h3>
+        {canEdit && text !== '' && !editing ? (
+          <Button size="s" kind="ghost" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        ) : null}
+      </div>
+      {showBox ? (
+        <textarea
+          className="md-textarea"
+          aria-label="Description"
+          placeholder="What this item is about, and what done looks like"
+          defaultValue={text}
+          autoFocus={editing}
+          onBlur={(e) => {
+            const next = e.currentTarget.value
+            setEditing(false)
+            if (next !== text) void run(() => workApi.setDescription(item.id, next), loaded.reload)
+          }}
+        />
+      ) : text === '' ? (
+        <p className="md-meta">No description</p>
+      ) : (
+        <RichText text={text} className="mx-description" />
+      )}
       {error ? <span className="md-field-error">{error}</span> : null}
     </section>
   )
@@ -86,21 +103,12 @@ export function CommentsPanel({ itemId }: { itemId: string }) {
             <span className="md-meta">
               <b className="mx-author">{nameOf(people, c.authorId)}</b> · {when(c.createdAt)}
               {c.editedAt ? ' · edited' : ''}
+              {c.imported ? ' · imported' : ''}
             </span>
             {c.body === null ? (
               <p className="md-meta">Comment deleted.</p>
             ) : (
-              <p className="mx-comment-body">
-                {commentSegments(c.body).map((s, i) =>
-                  s.kind === 'mention' ? (
-                    <span key={i} className="mx-mention">
-                      @{s.name}
-                    </span>
-                  ) : (
-                    <span key={i}>{s.text}</span>
-                  ),
-                )}
-              </p>
+              <RichText text={c.body} className="mx-comment-body" />
             )}
           </div>
           {c.canDelete && c.body !== null ? (

@@ -22,8 +22,12 @@ export function registerImportedRoutes(
       team_id: string
       is_private: boolean
       imported: Record<string, unknown> | null
+      created_by: string | null
+      created_at: string | Date
+      updated_at: string | Date
     }>(
-      `SELECT w.id, w.team_id, t.is_private, w.imported FROM work_items w
+      `SELECT w.id, w.team_id, t.is_private, w.imported, w.created_by, w.created_at, w.updated_at
+       FROM work_items w
        JOIN teams t ON t.id = w.team_id WHERE (w.id = $1 OR w.key = $1) AND w.deleted_at IS NULL`,
       [request.params.id],
     )
@@ -70,6 +74,9 @@ export function registerImportedRoutes(
             resolvedAt: text(from['resolved']),
             statusThere: text(from['statusInJira']),
             reporterId: text(from['reporterId']),
+            creatorId: item.created_by,
+            createdAt: iso(item.created_at),
+            updatedAt: iso(item.updated_at),
             watchers: typeof from['watchers'] === 'number' ? from['watchers'] : null,
             parentNotImported: text(from['parentNotImported']),
           }

@@ -23,7 +23,8 @@
    the source's, in UTC. The team's next number starts above the highest imported number.
 4. **A former key opens the item.** An item may have earlier keys; opening or searching one finds
    the item under its current key. A former key is never given to a new item.
-5. **Imported history is read-only.** It shows under Activity with its original author and time,
+5. **Imported comments and history are read-only.** A comment that came from the source can be
+   neither edited nor deleted by anyone; new comments can be added beside it. Imported history shows under Activity with its original author and time,
    marked as imported, and can be neither edited nor deleted on its own.
 6. **Imported time logs are read-only**, in whole minutes.
 7. **The raw text is kept.** Descriptions and comments are stored as the source wrote them, beside
