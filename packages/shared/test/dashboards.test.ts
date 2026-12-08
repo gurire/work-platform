@@ -140,3 +140,78 @@ describe('dashboard counting', () => {
     expect(isDashDimension('password')).toBe(false)
   })
 })
+
+import {
+  createdVsDone,
+  orgDay,
+  periodEnd,
+  periodQuery,
+  periodsFor,
+  periodStart,
+  trend,
+} from '../src/index.js'
+
+describe('dashboards over time', () => {
+  const at = (id: string, created: string, done: string | null, extra: Partial<FilterRow> = {}) =>
+    row({ id, createdAt: created, doneAt: done, ...extra })
+  const TIMED: FilterRow[] = [
+    at('1', '2026-11-30T10:00:00Z', '2026-12-02T10:00:00Z', { kind: 'task' }),
+    at('2', '2026-12-01T10:00:00Z', null, { kind: 'bug' }),
+    at('3', '2026-12-08T10:00:00Z', '2026-12-09T10:00:00Z', { kind: 'task' }),
+    // 20:00 UTC on Sunday is already Monday in India: it belongs to the next week.
+    at('4', '2026-12-06T20:00:00Z', null, { kind: 'task' }),
+  ]
+
+  it('puts a moment on its day in India, and a day in its week or month', () => {
+    expect(orgDay('2026-12-06T20:00:00Z')).toBe('2026-12-07')
+    expect(orgDay('2026-12-06T10:00:00Z')).toBe('2026-12-06')
+    // 7 December 2026 is a Monday.
+    expect(periodStart('2026-12-07', 'week')).toBe('2026-12-07')
+    expect(periodStart('2026-12-13', 'week')).toBe('2026-12-07')
+    expect(periodStart('2026-12-06', 'week')).toBe('2026-11-30')
+    expect(periodEnd('2026-12-07', 'week')).toBe('2026-12-13')
+    expect(periodStart('2026-12-31', 'month')).toBe('2026-12-01')
+    expect(periodEnd('2026-02-01', 'month')).toBe('2026-02-28')
+    expect(periodsFor('2026-12-10', 'week', 3)).toEqual(['2026-11-23', '2026-11-30', '2026-12-07'])
+    expect(periodsFor('2026-01-15', 'month', 3)).toEqual(['2025-11-01', '2025-12-01', '2026-01-01'])
+  })
+
+  it('counts created and finished per week', () => {
+    const weeks = periodsFor('2026-12-10', 'week', 2)
+    expect(createdVsDone(TIMED, weeks, 'week')).toEqual([
+      { key: '2026-11-30', created: 2, done: 1 },
+      { key: '2026-12-07', created: 2, done: 1 },
+    ])
+  })
+
+  it('draws one line, or one per value, and each point opens exactly its items', () => {
+    const weeks = periodsFor('2026-12-10', 'week', 2)
+    expect(trend(TIMED, weeks, 'week', 'created')).toEqual([
+      { value: '', counts: [2, 2], total: 4 },
+    ])
+    const split = trend(TIMED, weeks, 'week', 'created', 'kind')
+    expect(split).toEqual([
+      { value: 'task', counts: [1, 2], total: 3 },
+      { value: 'bug', counts: [1, 0], total: 1 },
+    ])
+    for (const [i, week] of weeks.entries()) {
+      expect(matchingIn(TIMED, periodQuery('', 'created', week, 'week')!).length).toBe(
+        createdVsDone(TIMED, weeks, 'week')[i]!.created,
+      )
+      expect(matchingIn(TIMED, periodQuery('', 'done', week, 'week')!).length).toBe(
+        createdVsDone(TIMED, weeks, 'week')[i]!.done,
+      )
+    }
+    expect(
+      matchingIn(
+        TIMED,
+        periodQuery('', 'created', weeks[1]!, 'week', { dim: 'kind', value: 'task' })!,
+      ),
+    ).toEqual(['3', '4'])
+  })
+})
+
+function matchingIn(rows: FilterRow[], query: string): string[] {
+  const ids = new Set(applyItemFilters(rows, parseItemFilters(query), ctx).ids)
+  return rows.filter((r) => ids.has(r.id)).map((r) => r.id)
+}

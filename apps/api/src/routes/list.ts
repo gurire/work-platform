@@ -30,6 +30,8 @@ interface LightRow {
   team_id: string
   stage_type: StageType
   stage_name: string
+  done_outcome: string | null
+  entered_at: string | Date | null
   kind: string
   assignee_id: string | null
   priority: unknown
@@ -71,7 +73,9 @@ export async function findItems(db: Db, principal: UserPrincipal, filters: ItemF
       OR EXISTS (SELECT 1 FROM item_key_aliases a WHERE a.item_id = w.id AND a.key ILIKE $2))`
   }
   const light = await db.query<LightRow>(
-    `SELECT w.id, w.key, w.title, w.team_id, s.stage_type, s.name AS stage_name, w.kind,
+    `SELECT w.id, w.key, w.title, w.team_id, s.stage_type, s.name AS stage_name, s.done_outcome, w.kind,
+            (SELECT max(h.entered_at) FROM stage_history h
+              WHERE h.item_id = w.id AND h.left_at IS NULL) AS entered_at,
             w.assignee_id,
             w.fields->'priority' AS priority, w.project_id, w.labels, w.due_on, w.created_at,
             w.updated_at, w.waiting_on, w.fields, GREATEST(w.confirmed_at, (SELECT max(h.entered_at) FROM stage_history h
@@ -106,6 +110,11 @@ export async function findItems(db: Db, principal: UserPrincipal, filters: ItemF
     fields: r.fields ?? {},
     status: r.stage_name,
     kind: r.kind,
+    // Finished means it sits in a Done stage that is not "cancelled"; the time is when it got there.
+    doneAt:
+      r.stage_type === 'done' && r.done_outcome !== 'cancelled' && r.entered_at !== null
+        ? iso(r.entered_at)
+        : null,
   }))
 
   const [clock] = await db.query<{ d: string | Date }>(

@@ -933,13 +933,26 @@ export const adminApi = {
 
 /* ---------- Dashboards people build (docs/dashboards-plan.md) ---------- */
 
-export type WidgetKindName = 'number' | 'breakdown' | 'pivot' | 'list'
+export type WidgetKindName = 'number' | 'breakdown' | 'pivot' | 'list' | 'created_done' | 'trend'
 
 export interface WidgetSettings {
   by?: string
-  chart?: 'pie' | 'bars'
+  chart?: 'pie' | 'bars' | 'columns'
   rows?: string
   cols?: string
+  period?: 'week' | 'month'
+  span?: number
+  date?: 'created' | 'done' | 'due'
+  cumulative?: boolean
+}
+
+/** One line of a chart over time: a count for each period, and the items behind each. */
+export interface Series {
+  value: string
+  label: string
+  total: number
+  counts: number[]
+  queries: (string | null)[]
 }
 
 export interface Bucket {
@@ -969,6 +982,9 @@ export interface WidgetData {
     stageType: StageType
     owner: string | null
   }[]
+  period?: 'week' | 'month'
+  periods?: { key: string; label: string }[]
+  series?: Series[]
 }
 
 export interface Widget {

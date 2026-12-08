@@ -251,3 +251,80 @@ describe('dashboards people build', () => {
     expect(left!.n).toBe(0)
   })
 })
+
+describe('dashboards over time', () => {
+  let id = ''
+  const widgets = async (who: string) =>
+    (await call(who, 'GET', `/core/dashboards/${id}`)).body.widgets
+  /** Every point with a count opens exactly that many items in the Items list. */
+  const pointsOpenTheirItems = async (who: string, series: any[]) => {
+    let checked = 0
+    for (const line of series) {
+      expect(line.total).toBe(line.counts.reduce((sum: number, c: number) => sum + c, 0))
+      for (const [i, count] of line.counts.entries()) {
+        if (!count) continue
+        const list = await call(who, 'GET', `/core/items?${line.queries[i]}`)
+        expect(list.body.total).toBe(count)
+        checked++
+      }
+    }
+    return checked
+  }
+
+  beforeAll(async () => {
+    // Two of the made-up items were created just now, whatever dates the bundle gave them.
+    await db.query(
+      "UPDATE work_items SET created_at = now() WHERE id IN (SELECT id FROM work_items WHERE team_id = 'FA' ORDER BY id LIMIT 2)",
+    )
+    const made = await call('boss', 'POST', '/core/dashboards', { name: 'Flow', shared: true })
+    id = made.body.id
+  })
+
+  it('counts created and finished items for each month', async () => {
+    const added = await call('boss', 'POST', `/core/dashboards/${id}/widgets`, {
+      title: 'Created vs finished',
+      kind: 'created_done',
+      settings: { period: 'month', span: 120 },
+    })
+    expect(added.status).toBe(201)
+    const [widget] = await widgets('boss')
+    expect(widget.data.period).toBe('month')
+    expect(widget.data.periods).toHaveLength(120)
+    expect(widget.data.series.map((s: any) => s.label)).toEqual(['Created', 'Finished'])
+    const [created] = widget.data.series
+    expect(created.counts).toHaveLength(120)
+    // The two items created just now land in the last month shown.
+    expect(created.counts.at(-1)).toBeGreaterThanOrEqual(2)
+    expect(await pointsOpenTheirItems('boss', widget.data.series)).toBeGreaterThan(0)
+  })
+
+  it('draws one line for each value of a field, by week', async () => {
+    const added = await call('boss', 'POST', `/core/dashboards/${id}/widgets`, {
+      title: 'Created by team',
+      kind: 'trend',
+      settings: { period: 'week', span: 12, date: 'created', by: 'team' },
+    })
+    expect(added.status).toBe(201)
+    const widget = (await widgets('boss'))[1]
+    expect(widget.data.periods).toHaveLength(12)
+    const alpha = widget.data.series.find((s: any) => s.label === 'Fake Alpha')
+    expect(alpha.counts.at(-1)).toBeGreaterThanOrEqual(2)
+    expect(await pointsOpenTheirItems('boss', widget.data.series)).toBeGreaterThan(0)
+    // Someone outside the private team sees neither its line nor its name.
+    const forMo = (await widgets('mem'))[1]
+    expect(JSON.stringify(forMo)).not.toContain('Fake Beta 2')
+    await pointsOpenTheirItems('mem', forMo.data.series)
+  })
+
+  it('refuses a time span or a field it does not know', async () => {
+    const bad = (settings: object) =>
+      call('boss', 'POST', `/core/dashboards/${id}/widgets`, {
+        title: 'x',
+        kind: 'trend',
+        settings,
+      })
+    expect((await bad({ period: 'day' })).status).toBe(400)
+    expect((await bad({ period: 'week', span: 5000 })).status).toBe(400)
+    expect((await bad({ period: 'week', by: 'nonsense' })).status).toBe(400)
+  })
+})

@@ -8,11 +8,19 @@
 import {
   FILTER_NONE,
   itemFiltersToQuery,
+  orgDay,
   parseItemFilters,
   type FilterRow,
 } from './item-filters.js'
 
-export const WIDGET_KINDS = ['number', 'breakdown', 'pivot', 'list'] as const
+export const WIDGET_KINDS = [
+  'number',
+  'breakdown',
+  'pivot',
+  'list',
+  'created_done',
+  'trend',
+] as const
 export type WidgetKind = (typeof WIDGET_KINDS)[number]
 
 /** Built-in things to count by. A team or library field is `cf.<field key>`. */
@@ -49,6 +57,10 @@ export const DASH_LIMITS = {
   pivotRows: 30,
   pivotCols: 12,
   listRows: 50,
+  /** Lines on a trend chart; the rest are gathered under OTHER. */
+  series: 6,
+  /** Weeks or months on a chart. */
+  periods: 120,
 } as const
 
 /** The bucket for items with no value, and the one that gathers what does not fit. */
@@ -232,6 +244,131 @@ export function drillQuery(
         filters.cf = { ...filters.cf, [dim.slice(3)]: [value === NO_VALUE ? FILTER_NONE : value] }
     }
   }
+  filters.page = 1
+  return itemFiltersToQuery(filters)
+}
+
+/* ---------- Over time ---------- */
+
+export const DASH_PERIODS = ['week', 'month'] as const
+export type DashPeriod = (typeof DASH_PERIODS)[number]
+/** The dates a trend can follow. */
+export const DASH_DATES = ['created', 'done', 'due'] as const
+export type DashDate = (typeof DASH_DATES)[number]
+export const DATE_LABEL: Record<DashDate, string> = {
+  created: 'Created',
+  done: 'Finished',
+  due: 'Due',
+}
+
+const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000)
+const dayOf = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10)
+
+/** The first day of the week (Monday) or month a day falls in. */
+export function periodStart(day: string, period: DashPeriod): string {
+  if (period === 'month') return `${day.slice(0, 7)}-01`
+  const n = dayNumber(day)
+  // 1 January 1970 was a Thursday, so day 4 was the first Monday.
+  return dayOf(n - ((((n - 4) % 7) + 7) % 7))
+}
+
+function nextPeriod(start: string, period: DashPeriod, by = 1): string {
+  if (period === 'week') return dayOf(dayNumber(start) + 7 * by)
+  const year = Number(start.slice(0, 4))
+  const month = Number(start.slice(5, 7)) - 1 + by
+  const y = year + Math.floor(month / 12)
+  const m = ((month % 12) + 12) % 12
+  return `${y}-${String(m + 1).padStart(2, '0')}-01`
+}
+
+/** The last day of the period that starts on `start`. */
+export function periodEnd(start: string, period: DashPeriod): string {
+  return dayOf(dayNumber(nextPeriod(start, period)) - 1)
+}
+
+/** `span` periods in order, the last one holding `today` (or, when `ahead`, half of them after it). */
+export function periodsFor(
+  today: string,
+  period: DashPeriod,
+  span: number,
+  ahead = false,
+): string[] {
+  const count = Math.max(1, Math.min(DASH_LIMITS.periods, Math.floor(span)))
+  const current = periodStart(today, period)
+  const first = nextPeriod(current, period, ahead ? -Math.floor(count / 2) : 1 - count)
+  return Array.from({ length: count }, (_, i) => nextPeriod(first, period, i))
+}
+
+/** The day of an item's date, in the organisation's time zone, or null when it has none. */
+export function dateOf(row: FilterRow, date: DashDate): string | null {
+  if (date === 'created') return orgDay(row.createdAt)
+  if (date === 'done') return row.doneAt ? orgDay(row.doneAt) : null
+  return row.dueOn
+}
+
+/** Items created and items finished in each period. */
+export function createdVsDone(
+  rows: readonly FilterRow[],
+  periods: readonly string[],
+  period: DashPeriod,
+): { key: string; created: number; done: number }[] {
+  const at = new Map(periods.map((key, i) => [key, i]))
+  const out = periods.map((key) => ({ key, created: 0, done: 0 }))
+  for (const row of rows) {
+    const c = at.get(periodStart(orgDay(row.createdAt), period))
+    if (c !== undefined) out[c]!.created += 1
+    if (row.doneAt) {
+      const d = at.get(periodStart(orgDay(row.doneAt), period))
+      if (d !== undefined) out[d]!.done += 1
+    }
+  }
+  return out
+}
+
+/** Items per period by one date, as one line or as a line per value of a field. */
+export function trend(
+  rows: readonly FilterRow[],
+  periods: readonly string[],
+  period: DashPeriod,
+  date: DashDate,
+  by?: DashDimension,
+): { value: string; counts: number[]; total: number }[] {
+  const at = new Map(periods.map((key, i) => [key, i]))
+  const inWindow = rows.filter((row) => {
+    const day = dateOf(row, date)
+    return day !== null && at.has(periodStart(day, period))
+  })
+  // The lines are the values with most items in the window; the rest share one line.
+  const keys = by ? countBy(inWindow, by, DASH_LIMITS.series).map((b) => b.value) : ['']
+  const lineOf = new Map(keys.map((k, i) => [k, i]))
+  const series = keys.map((value) => ({ value, counts: periods.map(() => 0), total: 0 }))
+  for (const row of inWindow) {
+    const column = at.get(periodStart(dateOf(row, date)!, period))!
+    for (const value of by ? valuesOf(row, by) : ['']) {
+      const line = lineOf.get(value) ?? lineOf.get(OTHER)
+      if (line === undefined) continue
+      series[line]!.counts[column]! += 1
+      series[line]!.total += 1
+    }
+  }
+  return series
+}
+
+/** The Items list filter for the items of one period, on top of the widget's own view. */
+export function periodQuery(
+  baseQuery: string,
+  date: DashDate,
+  start: string,
+  period: DashPeriod,
+  pick?: { dim: DashDimension; value: string },
+): string | null {
+  const withPick = pick ? drillQuery(baseQuery, [pick]) : baseQuery
+  if (withPick === null) return null
+  const filters = parseItemFilters(withPick)
+  const end = periodEnd(start, period)
+  if (date === 'created') Object.assign(filters, { createdFrom: start, createdTo: end })
+  else if (date === 'done') Object.assign(filters, { doneFrom: start, doneTo: end })
+  else Object.assign(filters, { dueFrom: start, dueTo: end })
   filters.page = 1
   return itemFiltersToQuery(filters)
 }

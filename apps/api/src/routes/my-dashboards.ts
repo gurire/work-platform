@@ -15,9 +15,13 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   countBy,
+  createdVsDone,
+  DASH_DATES,
   DASH_DIMENSIONS,
   DASH_LIMITS,
+  DASH_PERIODS,
   decide,
+  DATE_LABEL,
   DIMENSION_LABEL,
   drillQuery,
   isDashDimension,
@@ -25,9 +29,14 @@ import {
   NO_VALUE,
   OTHER,
   parseItemFilters,
+  periodQuery,
+  periodsFor,
   pivot,
+  trend,
   WIDGET_KINDS,
+  type DashDate,
   type DashDimension,
+  type DashPeriod,
   type FilterRow,
   type UserPrincipal,
   type WidgetKind,
@@ -54,7 +63,17 @@ interface WidgetRow {
   settings: Record<string, unknown> | null
 }
 
-type Settings = { by?: string; chart?: string; rows?: string; cols?: string }
+type Settings = {
+  by?: string
+  chart?: string
+  rows?: string
+  cols?: string
+  /** For the charts over time: weeks or months, how many, which date, and a running total. */
+  period?: DashPeriod
+  span?: number
+  date?: DashDate
+  cumulative?: boolean
+}
 
 /** Field types whose values can be counted and opened as a filter. */
 const COUNTABLE = ['pick_one', 'pick_many', 'person']
@@ -75,7 +94,11 @@ const widgetBody = {
       additionalProperties: false,
       properties: {
         by: { type: 'string', maxLength: 60 },
-        chart: { type: 'string', enum: ['pie', 'bars'] },
+        chart: { type: 'string', enum: ['pie', 'bars', 'columns'] },
+        period: { type: 'string', enum: [...DASH_PERIODS] },
+        span: { type: 'integer', minimum: 2, maximum: DASH_LIMITS.periods },
+        date: { type: 'string', enum: [...DASH_DATES] },
+        cumulative: { type: 'boolean' },
         rows: { type: 'string', maxLength: 60 },
         cols: { type: 'string', maxLength: 60 },
       },
@@ -138,6 +161,9 @@ export function registerMyDashboardRoutes(
     if (kind === 'breakdown' && !ok(settings.by)) return 'choose_a_field'
     if (kind === 'pivot' && (!ok(settings.rows) || !ok(settings.cols))) return 'choose_two_fields'
     if (kind === 'pivot' && settings.rows === settings.cols) return 'choose_two_different_fields'
+    // A trend is one line unless a field is chosen to split it by.
+    if (kind === 'trend' && settings.by !== undefined && settings.by !== '' && !ok(settings.by))
+      return 'choose_a_field'
     return null
   }
 
@@ -220,6 +246,75 @@ export function registerMyDashboardRoutes(
                     { dim: colDim, value: p.cols[j]!.value },
                   ]),
           })),
+        })),
+      }
+    }
+    if (kind === 'created_done' || kind === 'trend') {
+      const period: DashPeriod = settings.period ?? 'week'
+      const date: DashDate = kind === 'trend' ? (settings.date ?? 'created') : 'created'
+      const span = settings.span ?? (period === 'week' ? 26 : 12)
+      const [clock] = await db.query<{ d: string | Date }>(
+        "SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS d",
+      )
+      const today =
+        typeof clock?.d === 'string'
+          ? clock.d.slice(0, 10)
+          : (clock?.d ?? new Date()).toISOString().slice(0, 10)
+      // Due dates lie ahead as well as behind, so that chart looks both ways.
+      const periods = periodsFor(today, period, span, date === 'due')
+      const month = new Intl.DateTimeFormat('en-GB', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+      const day = new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      })
+      const stamp = (key: string) =>
+        (period === 'month' ? month : day).format(Date.parse(`${key}T00:00:00Z`))
+      const head = periods.map((key) => ({ key, label: stamp(key) }))
+      if (kind === 'created_done') {
+        const counts = createdVsDone(matched, periods, period)
+        return {
+          total: matched.length,
+          query: clean,
+          period,
+          periods: head,
+          series: [
+            {
+              value: 'created',
+              label: 'Created',
+              total: counts.reduce((sum, c) => sum + c.created, 0),
+              counts: counts.map((c) => c.created),
+              queries: periods.map((key) => periodQuery(clean, 'created', key, period)),
+            },
+            {
+              value: 'done',
+              label: 'Finished',
+              total: counts.reduce((sum, c) => sum + c.done, 0),
+              counts: counts.map((c) => c.done),
+              queries: periods.map((key) => periodQuery(clean, 'done', key, period)),
+            },
+          ],
+        }
+      }
+      const by = settings.by ? (settings.by as DashDimension) : undefined
+      const lines = trend(matched, periods, period, date, by)
+      return {
+        total: lines.reduce((sum, l) => sum + l.total, 0),
+        query: clean,
+        period,
+        periods: head,
+        series: lines.map((l) => ({
+          value: l.value,
+          label: by ? label(by, l.value) : DATE_LABEL[date],
+          total: l.total,
+          counts: l.counts,
+          queries: periods.map((key) =>
+            periodQuery(clean, date, key, period, by ? { dim: by, value: l.value } : undefined),
+          ),
         })),
       }
     }
