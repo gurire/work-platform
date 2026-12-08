@@ -52,8 +52,10 @@ $started = $false
 for ($try = 1; $try -le 12; $try++) {
   gh pr checks $Branch --watch
   if ($LASTEXITCODE -eq 0) { $started = $true; break }
-  $count = gh pr checks $Branch --json name --jq 'length' 2>$null
-  if ($count -and $count -ne '0') { Fail 'A check failed. Open the link above to see which one.' }
+  # Not zero means either a check failed, or the checks for a fresh push have not started yet.
+  # Only a check that actually failed stops the ship; anything else waits and looks again.
+  $failed = gh pr checks $Branch --json bucket --jq '[.[] | select(.bucket == "fail" or .bucket == "cancel")] | length' 2>$null
+  if ($failed -and $failed -ne '0') { Fail 'A check failed. Open the link above to see which one.' }
   Start-Sleep -Seconds 10
 }
 if (-not $started) { Fail 'Checks did not start. Look at the pull request on GitHub.' }
