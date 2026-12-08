@@ -173,9 +173,12 @@ export async function verifyImport(
       [SOURCE],
     )
     for (const a of stored) {
-      const bytes = await options.files.get(a.storage_key)
-      if (!bytes) report.finding('stored_file_missing', a.id)
-      else if (bytes.length !== a.size_bytes) report.finding('stored_file_size_differs', a.id)
+      // Ask the store for the size where it can tell; otherwise read the file back.
+      const size = options.files.size
+        ? await options.files.size(a.storage_key)
+        : ((await options.files.get(a.storage_key))?.length ?? null)
+      if (size === null) report.finding('stored_file_missing', a.id)
+      else if (size !== a.size_bytes) report.finding('stored_file_size_differs', a.id)
     }
     report.notes['stored files checked'] = stored.length
   }

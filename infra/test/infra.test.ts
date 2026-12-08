@@ -28,6 +28,21 @@ describe('foundation stack', () => {
     }
   })
 
+  it('clears a forgotten import bundle, and nothing else, after a week', () => {
+    foundation('dev').hasResourceProperties('AWS::S3::Bucket', {
+      LifecycleConfiguration: {
+        Rules: Match.arrayWith([
+          Match.objectLike({
+            Prefix: 'imports/',
+            ExpirationInDays: 7,
+            NoncurrentVersionExpiration: { NoncurrentDays: 1 },
+            Status: 'Enabled',
+          }),
+        ]),
+      },
+    })
+  })
+
   it('retains uploaded files in both envs if the stack is deleted', () => {
     for (const name of ['dev', 'prod'] as const) {
       const t = foundation(name)

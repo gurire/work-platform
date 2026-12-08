@@ -7,6 +7,7 @@ import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import type { Readable } from 'node:stream'
 
 export interface BundleManifest {
   schemaVersion: string
@@ -128,6 +129,8 @@ export interface BundleSource {
   /** Size of an attachment's bytes, or null when the file is missing. */
   fileSize(file: string): Promise<number | null>
   fileBytes(file: string): Promise<Buffer | null>
+  /** Where an attachment sits in cloud storage, when the bundle is there: it can be copied in place. */
+  location?(file: string): { bucket: string; key: string }
 }
 
 /**
@@ -178,6 +181,62 @@ export function folderBundle(dir: string): BundleSource {
       }
     },
   }
+}
+
+/**
+ * A bundle uploaded to a private S3 folder (docs/import-plan.md, section 6.6): how the import
+ * reaches the server. Nothing is downloaded to disk; files are read as streams.
+ */
+export async function s3Bundle(bucket: string, prefix: string): Promise<BundleSource> {
+  const { S3Client, GetObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3')
+  const client = new S3Client({})
+  const root = prefix.replace(/^\/+|\/+$/g, '')
+  const keyOf = (name: string) => {
+    if (name.includes('..') || /^[\\/]/.test(name)) throw new Error('bad bundle path')
+    return `${root}/${name.replace(/\\/g, '/')}`
+  }
+  const body = async (name: string) => {
+    const out = await client.send(new GetObjectCommand({ Bucket: bucket, Key: keyOf(name) }))
+    if (!out.Body) throw new Error(`${name} is empty`)
+    return out.Body
+  }
+  return {
+    label: 's3',
+    text: async (name) => (await body(name)).transformToString('utf8'),
+    async *lines(name) {
+      const rl = createInterface({ input: (await body(name)) as Readable, crlfDelay: Infinity })
+      for await (const line of rl) if (line.trim()) yield line
+    },
+    async sha256(name) {
+      const hash = createHash('sha256')
+      for await (const chunk of (await body(name)) as Readable) hash.update(chunk as Buffer)
+      return hash.digest('hex')
+    },
+    async fileSize(file) {
+      try {
+        const out = await client.send(
+          new HeadObjectCommand({ Bucket: bucket, Key: keyOf(inFiles(file).replace(/\\/g, '/')) }),
+        )
+        return out.ContentLength ?? null
+      } catch {
+        return null
+      }
+    },
+    async fileBytes(file) {
+      try {
+        return Buffer.from(await (await body(inFiles(file))).transformToByteArray())
+      } catch {
+        return null
+      }
+    },
+    location: (file) => ({ bucket, key: keyOf(inFiles(file)) }),
+  }
+}
+
+/** A bundle named on the command line: a folder, or `s3://bucket/folder`. */
+export async function openBundle(where: string): Promise<BundleSource> {
+  const s3 = /^s3:\/\/([^/]+)\/(.+)$/.exec(where)
+  return s3 ? s3Bundle(s3[1]!, s3[2]!) : folderBundle(where)
 }
 
 /** One parsed record per line. A line that is not JSON stops the import: the bundle is broken. */

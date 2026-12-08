@@ -18,7 +18,8 @@
     "code-event": "node scripts/code-event.mjs",
     "ship": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ship.ps1",
     "dev": "pnpm --filter @wm/shared build && pnpm --parallel --filter @wm/api --filter @wm/web run dev",
-    "jira-import": "pnpm --filter @wm/shared build && pnpm --filter @wm/api run import"
+    "jira-import": "pnpm --filter @wm/shared build && pnpm --filter @wm/api run import",
+    "live-import": "node scripts/live-import.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

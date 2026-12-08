@@ -12,8 +12,9 @@
     "import": "tsx src/import/cli.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-cognito-identity-provider": "^3.1178.0",
-    "@aws-sdk/client-s3": "^3.1169.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1181.0",
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
     "@electric-sql/pglite": "^0.5.15",
     "@fastify/websocket": "^11.3.7",
     "@wm/shared": "workspace:*",

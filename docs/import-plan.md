@@ -8,7 +8,7 @@
 </table>
 
 **Status: APPROVED by the owner on 7 December 2026**, with every proposal in section 8 accepted
-as written. The importer is in `apps/api/src/import/`; how to run it is in `docs/runbook.md`. No
+as written. The importer is in `apps/api/src/import/`; how to run it is in `docs/setup/jira-import.md`. No
 ticket content appears in this file; it names bundle files, field names, status names and counts
 only.
 

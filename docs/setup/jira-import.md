@@ -63,8 +63,40 @@ completely clean, stop the app and delete the `work-platform-staging` folder.
 
 ## 3. The live import
 
-Not built yet. It needs the importer to read the bundle from a private folder in the attachments
-bucket and to be started on the server; see section 6.6 of the plan.
+Run from the **office laptop**, which has the AWS command line and your sign-in. Nothing here is
+run from a Claude session. Sign in first if the day's sign-in has expired:
+
+```
+aws login --profile mgmt
+```
+
+Use one batch ID throughout, for example `live-1`.
+
+| Step | Command                                                                     | What it does                                                                        |
+| ---- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 1    | `pnpm live-import upload --bundle "<path to Import_Bundle>" --batch live-1` | Copies the bundle to a private folder, `imports/live-1/`, in the attachments bucket |
+| 2    | `pnpm live-import dry-run --batch live-1`                                   | Validates on the server. Writes nothing                                             |
+| 3    | `pnpm live-import apply --batch live-1`                                     | Takes a database backup, then imports                                               |
+| 4    | `pnpm live-import verify --batch live-1`                                    | Runs the acceptance checks on the server                                            |
+| 5    | `pnpm live-import cleanup --batch live-1`                                   | Deletes the uploaded bundle                                                         |
+
+Each of steps 2 to 4 starts the importer inside the running API container through AWS Systems
+Manager, waits, and prints what the importer printed: counts and finding codes, no ticket text.
+
+- The bundle folder must be downloaded on the laptop too (**Always keep on this device**).
+- Attachments are copied inside S3, from `imports/live-1/files/` to `import/jira/…`; their bytes
+  never pass through the server.
+- The site stays up during the import. Do it at a quiet time anyway.
+- If step 5 is forgotten, the bucket deletes the uploaded bundle after 7 days.
+
+To undo a live import:
+
+```
+pnpm live-import remove --batch live-1
+```
+
+Add `--force` if imported items were changed in the app since. The backup taken in step 3 is the
+other way back; restoring it is in `docs/runbook.md`.
 
 ## Options
 

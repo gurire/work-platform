@@ -1,7 +1,7 @@
 /**
  * The import command (docs/import-plan.md, section 6.2).
  *
- *   --bundle <folder>          the Import_Bundle folder, read in place
+ *   --bundle <folder>          the Import_Bundle folder, read in place, or s3://bucket/folder
  *   (no mode)                  dry run: validate and report, write nothing
  *   --apply --batch <id>       the real run
  *   --verify                   acceptance checks against the database
@@ -19,7 +19,7 @@ import { createPgliteDb, type Db } from '../db/db.js'
 import { migrate } from '../db/migrations.js'
 import { createPgDb } from '../db/pg.js'
 import { diskFileStore, s3FileStore, type FileStore } from '../files.js'
-import { folderBundle } from './bundle.js'
+import { openBundle } from './bundle.js'
 import { JIRA_SKIP_FIELDS, JIRA_STAGES } from './jira-plan.js'
 import { removeBatch, RemoveBlocked } from './remove.js'
 import type { Report } from './report.js'
@@ -117,7 +117,9 @@ async function main(): Promise<number> {
     }
 
     if (!args.bundle) throw new Error('--bundle <folder> is required')
-    const source = folderBundle(resolve(args.bundle))
+    const source = await openBundle(
+      args.bundle.startsWith('s3://') ? args.bundle : resolve(args.bundle),
+    )
 
     if (args.verify) {
       const report = await verifyImport(db, source, {
